@@ -1,0 +1,174 @@
+{
+  "_comment": "One entry per titled card, keyed by the id passed to info(). dataset is the weekly dataset the card reads (\"weekly\" is built in the qmd data cell, the others in dashboard_data.py). date_field is the PROPOSED filter.date field that defines that dataset's week and needs the team's confirmation. backend lists the closest back-end charts; they do not yet produce the numbers shown.",
+  "43": {
+    "dataset": "segments",
+    "date_field": "orders.date_order_paid",
+    "backend": []
+  },
+  "44": {
+    "dataset": "visits",
+    "date_field": "appointments.appointment_date",
+    "backend": [
+      "virtual_care.visit_frequency"
+    ]
+  },
+  "45": {
+    "dataset": "estradiol",
+    "date_field": "hormonevalues.created_date",
+    "backend": [
+      "biomarkers.hormone_by_type"
+    ]
+  },
+  "46": {
+    "dataset": "weekly",
+    "date_field": "orders.date_order_paid",
+    "backend": [
+      "funnel.funnel",
+      "biomarkers.north_star"
+    ]
+  },
+  "48": {
+    "dataset": "weekly",
+    "date_field": "orders.date_order_paid",
+    "backend": [
+      "funnel.cohort_by_month"
+    ]
+  },
+  "49": {
+    "dataset": "weekly",
+    "date_field": "orders.date_order_paid",
+    "backend": [
+      "funnel.funnel",
+      "biomarkers.north_star"
+    ]
+  },
+  "50": {
+    "dataset": "step_days",
+    "date_field": "orders.date_order_paid",
+    "backend": [
+      "funnel.timing_steps"
+    ]
+  },
+  "51": {
+    "dataset": "cumulative",
+    "date_field": "orders.date_order_paid",
+    "backend": []
+  },
+  "52": {
+    "dataset": "predictors",
+    "date_field": "orders.date_order_paid",
+    "backend": []
+  },
+  "54": {
+    "dataset": "viewed_by_exp",
+    "date_field": "orders.date_order_paid",
+    "backend": [
+      "funnel.replacement_vs_viewing"
+    ]
+  },
+  "55": {
+    "dataset": "samples_per_kit",
+    "date_field": "orders.date_order_paid",
+    "backend": []
+  },
+  "56": {
+    "dataset": "path_days",
+    "date_field": "orders.date_order_paid",
+    "backend": [
+      "funnel.timing_steps"
+    ]
+  },
+  "57": {
+    "dataset": "completion_age",
+    "date_field": "orders.date_order_paid",
+    "backend": [
+      "funnel.kit_outcomes"
+    ]
+  },
+  "58": {
+    "dataset": "purchase",
+    "date_field": "orders.date_order_paid",
+    "backend": []
+  },
+  "59": {
+    "dataset": "signals",
+    "date_field": "orders.date_order_paid",
+    "backend": []
+  },
+  "60": {
+    "dataset": "state",
+    "date_field": "orders.date_order_paid",
+    "backend": [
+      "funnel.ship_rate_by_state"
+    ]
+  },
+  "62": {
+    "dataset": "weekly",
+    "date_field": "orders.date_order_paid",
+    "backend": []
+  },
+  "63": {
+    "dataset": "visits",
+    "date_field": "appointments.appointment_date",
+    "backend": [
+      "virtual_care.visit_frequency"
+    ]
+  },
+  "64": {
+    "dataset": "not_completed",
+    "date_field": "appointments.appointment_date",
+    "backend": []
+  },
+  "65": {
+    "dataset": "repeat_pred",
+    "date_field": "appointments.appointment_date",
+    "backend": []
+  },
+  "66": {
+    "dataset": "satisfaction",
+    "date_field": "appointments.appointment_date",
+    "backend": [
+      "virtual_care.satisfaction"
+    ]
+  },
+  "68": {
+    "dataset": "estradiol",
+    "date_field": "hormonevalues.created_date",
+    "backend": [
+      "biomarkers.hormone_by_type"
+    ]
+  },
+  "69": {
+    "dataset": "shbg",
+    "date_field": "hormonevalues.created_date",
+    "backend": [
+      "biomarkers.hormone_by_type"
+    ]
+  },
+  "70": {
+    "dataset": "dna_quality",
+    "date_field": "samples.received_by_lab_date",
+    "backend": [
+      "funnel.kit_outcomes"
+    ]
+  },
+  "71": {
+    "dataset": "cyp2c19",
+    "date_field": "samples.received_by_lab_date",
+    "backend": []
+  },
+  "72": {
+    "dataset": "biomarker_values",
+    "date_field": "hormonevalues.created_date",
+    "backend": [
+      "biomarkers.hormones_out_of_range"
+    ]
+  },
+  "73": {
+    "dataset": "variants",
+    "date_field": "samples.received_by_lab_date",
+    "backend": [
+      "biomarkers.clot_carriers_by_type"
+    ]
+  }
+}

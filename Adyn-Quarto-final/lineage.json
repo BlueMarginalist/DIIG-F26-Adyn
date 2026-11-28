@@ -1,0 +1,364 @@
+{
+ "43": [],
+ "44": [
+  {
+   "id": "virtual_care.visit_frequency",
+   "code_path": "adyn_dash/adyn_dash/modules/virtual_care.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/virtual_care.py#L285-L291",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/virtual_care/appointments.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/virtual_care/appointments.sql",
+     "sql": "-- Susan Li, virtual_care_pkg/queries.py.\nSELECT id, customer_id, appointment_date, created_date,\n       status, appointment_outcome, sku, patient_interaction_satisfaction\nFROM appointments"
+    }
+   ]
+  }
+ ],
+ "45": [
+  {
+   "id": "biomarkers.hormone_by_type",
+   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/biomarkers.py#L113-L120",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  (rv.pipeline_output::jsonb #>> '{genetics,depprs,zscore}')::float as dep_zscore,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F5_Leiden,risk_allele_count}')::int as f5_leiden,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F2_Prothrombin,risk_allele_count}')::int as f2_prothrombin\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect hv.customer_id, hv.sample_id, h.name as hormone,\n       hv.hormone_value::float as value, hv.ref_low::float as ref_low,\n       hv.ref_high::float as ref_high, hv.created_date\nfrom hormonevalues hv join hormones h on h.id = hv.hormone_id"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect customer_id, sku, date_order_placed\nfrom rxorders\nwhere sku like 'AD-BC-%' and sku not in ('AD-BC-EXTERNAL', 'AD-BC-FREE0000')"
+    }
+   ]
+  }
+ ],
+ "46": [
+  {
+   "id": "funnel.funnel",
+   "code_path": "adyn_dash/adyn_dash/modules/funnel.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/funnel.py#L77-L80",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/customers_raw.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/customers_raw.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nwith ord as (\n  select o.id, o.customer_id, o.date_order_paid, o.status\n  from orders o where coalesce(o.name,'') not ilike %(replacement_pattern)s\n),\nord_c as (\n  select customer_id, count(*) n_orders, min(date_order_paid) first_paid,\n         count(*) filter (where status = %(reserved_status)s) n_reserved\n  from ord group by 1\n),\nst as (\n  select o.customer_id,\n    min(os.created_date) filter (where replace(os.new_status,'_',' ') = %(sent_to_allied_status)s) sent_to_allied,\n    min(os.created_date) filter (where replace(os.new_status,'_',' ') = %(shipped_status)s) shipped\n  from ord o join orderstatuses os on os.order_id = o.id group by 1\n),\nchain as (\n  select o.customer_id, m.id sample_id, m.received_by_lab_date, m.processed_by_lab_date\n  from ord o join shipments s on s.order_id = o.id join samples m on m.shipment_id = s.id\n),\nsamp_c as (\n  select customer_id, min(received_by_lab_date) lab_received, min(processed_by_lab_date) lab_processed\n  from chain group by 1\n),\nres_c as (\n  select ch.customer_id, min(r.created_date) result_created,\n         bool_or(coalesce(r.adyn_approved,false)) result_approved,\n         min(r.customer_viewed_date) result_viewed\n  from chain ch join resultvalues r on ch.sample_id in (r.dna_sample_id, r.hormone_sample_id)\n  group by 1\n),\nappr as (\n  select ch.customer_id, min(h.created_date) filter (where h.adyn_approved) result_approved_date\n  from chain ch join resultvalueshistory h on ch.sample_id in (h.dna_sample_id, h.hormone_sample_id)\n  group by 1\n)\nselect c.id as customer_id, c.created_date,\n  extract(year from age(c.created_date, c.date_of_birth)) as age_at_signup,\n  sa.state,\n  exists(select 1 from coupons_redeemers cr where cr.redeemer_id = c.id) gift_redeemer,\n  exists(select 1 from couponorders co where co.customer_id = c.id) bought_gift,\n  oc.n_orders, oc.n_reserved, oc.first_paid, st.sent_to_allied, st.shipped,\n  sm.lab_received, sm.lab_processed, rc.result_created, rc.result_approved,\n  ap.result_approved_date, rc.result_viewed\nfrom customers c\nleft join ord_c oc on oc.customer_id = c.id\nleft join st on st.customer_id = c.id\nleft join samp_c sm on sm.customer_id = c.id\nleft join res_c rc on rc.customer_id = c.id\nleft join appr ap on ap.customer_id = c.id\nleft join shippingaddresses sa on sa.customer_id = c.id"
+    }
+   ]
+  },
+  {
+   "id": "biomarkers.north_star",
+   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/biomarkers.py#L183-L193",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/medbio_submissions.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/medbio_submissions.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect customer_id, completion, created_date\nfrom medicalbiosubmissions"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/reports.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/reports.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect id as report_id, dna_sample_id, hormone_sample_id, created_date,\n       por_approved, adyn_approved, customer_viewed_date, medbio_1_id,\n       (pipeline_output::jsonb -> 'pipeline_runner_version' is not null) as new_pipeline,\n       (pipeline_output::jsonb ->> 'bc_goals' is not null) as has_answers\nfrom resultvalues"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/samples.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/samples.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect o.customer_id, sa.id as sample_id, sa.kind, sa.status, sa.received_by_lab_date\nfrom samples sa\njoin shipments sh on sh.id = sa.shipment_id\njoin orders o on o.id = sh.order_id"
+    }
+   ]
+  }
+ ],
+ "48": [
+  {
+   "id": "funnel.cohort_by_month",
+   "code_path": "adyn_dash/adyn_dash/modules/funnel.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/funnel.py#L121-L126",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/cohort_by_month.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/cohort_by_month.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nwith b as (\n  select o.id, o.customer_id, o.date_order_paid paid_at, coalesce(o.por_approved,false) por_ok, o.status,\n    (select min(p.created_date) from profilecompletions p where p.customer_id=o.customer_id and p.complete) profile_at,\n    (select min(i.completed_date) from customerintake i where i.customer_id=o.customer_id and i.completed_date is not null) intake_at,\n    (select min(h.completed_date) from medicalhistory h where h.customer_id=o.customer_id and h.completed_date is not null) medhist_at,\n    (select min(os.created_date) from orderstatuses os where os.order_id=o.id and replace(os.new_status,'_',' ') = %(shipped_status)s) shipped_at\n  from orders o join customers c on c.id=o.customer_id\n  where coalesce(o.name,'') not ilike %(replacement_pattern)s and o.date_order_paid is not null and c.role = any(%(customer_roles)s)\n    and o.date_order_paid >= %(cohort_start)s and o.date_order_paid < %(cohort_end)s\n    and (select count(*) from orders x where x.customer_id=c.id) < %(bulk_min)s\n)\n\nselect date_trunc('month', paid_at)::date as paid_month, count(*) as paid,\n  count(*) filter (where profile_at is not null) as profile_done,\n  count(*) filter (where shipped_at is not null) as shipped\nfrom b group by 1 order by 1"
+    }
+   ]
+  }
+ ],
+ "49": [
+  {
+   "id": "funnel.funnel",
+   "code_path": "adyn_dash/adyn_dash/modules/funnel.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/funnel.py#L77-L80",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/customers_raw.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/customers_raw.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nwith ord as (\n  select o.id, o.customer_id, o.date_order_paid, o.status\n  from orders o where coalesce(o.name,'') not ilike %(replacement_pattern)s\n),\nord_c as (\n  select customer_id, count(*) n_orders, min(date_order_paid) first_paid,\n         count(*) filter (where status = %(reserved_status)s) n_reserved\n  from ord group by 1\n),\nst as (\n  select o.customer_id,\n    min(os.created_date) filter (where replace(os.new_status,'_',' ') = %(sent_to_allied_status)s) sent_to_allied,\n    min(os.created_date) filter (where replace(os.new_status,'_',' ') = %(shipped_status)s) shipped\n  from ord o join orderstatuses os on os.order_id = o.id group by 1\n),\nchain as (\n  select o.customer_id, m.id sample_id, m.received_by_lab_date, m.processed_by_lab_date\n  from ord o join shipments s on s.order_id = o.id join samples m on m.shipment_id = s.id\n),\nsamp_c as (\n  select customer_id, min(received_by_lab_date) lab_received, min(processed_by_lab_date) lab_processed\n  from chain group by 1\n),\nres_c as (\n  select ch.customer_id, min(r.created_date) result_created,\n         bool_or(coalesce(r.adyn_approved,false)) result_approved,\n         min(r.customer_viewed_date) result_viewed\n  from chain ch join resultvalues r on ch.sample_id in (r.dna_sample_id, r.hormone_sample_id)\n  group by 1\n),\nappr as (\n  select ch.customer_id, min(h.created_date) filter (where h.adyn_approved) result_approved_date\n  from chain ch join resultvalueshistory h on ch.sample_id in (h.dna_sample_id, h.hormone_sample_id)\n  group by 1\n)\nselect c.id as customer_id, c.created_date,\n  extract(year from age(c.created_date, c.date_of_birth)) as age_at_signup,\n  sa.state,\n  exists(select 1 from coupons_redeemers cr where cr.redeemer_id = c.id) gift_redeemer,\n  exists(select 1 from couponorders co where co.customer_id = c.id) bought_gift,\n  oc.n_orders, oc.n_reserved, oc.first_paid, st.sent_to_allied, st.shipped,\n  sm.lab_received, sm.lab_processed, rc.result_created, rc.result_approved,\n  ap.result_approved_date, rc.result_viewed\nfrom customers c\nleft join ord_c oc on oc.customer_id = c.id\nleft join st on st.customer_id = c.id\nleft join samp_c sm on sm.customer_id = c.id\nleft join res_c rc on rc.customer_id = c.id\nleft join appr ap on ap.customer_id = c.id\nleft join shippingaddresses sa on sa.customer_id = c.id"
+    }
+   ]
+  },
+  {
+   "id": "biomarkers.north_star",
+   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/biomarkers.py#L183-L193",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/medbio_submissions.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/medbio_submissions.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect customer_id, completion, created_date\nfrom medicalbiosubmissions"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/reports.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/reports.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect id as report_id, dna_sample_id, hormone_sample_id, created_date,\n       por_approved, adyn_approved, customer_viewed_date, medbio_1_id,\n       (pipeline_output::jsonb -> 'pipeline_runner_version' is not null) as new_pipeline,\n       (pipeline_output::jsonb ->> 'bc_goals' is not null) as has_answers\nfrom resultvalues"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/samples.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/samples.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect o.customer_id, sa.id as sample_id, sa.kind, sa.status, sa.received_by_lab_date\nfrom samples sa\njoin shipments sh on sh.id = sa.shipment_id\njoin orders o on o.id = sh.order_id"
+    }
+   ]
+  }
+ ],
+ "50": [
+  {
+   "id": "funnel.timing_steps",
+   "code_path": "adyn_dash/adyn_dash/modules/funnel.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/funnel.py#L129-L132",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/lab_to_result.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/lab_to_result.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect count(*) n, round(percentile_cont(0.25) within group (order by extract(epoch from (rv.created_date - m.received_by_lab_date))/86400)::numeric, 1) p25, round(percentile_cont(0.5) within group (order by extract(epoch from (rv.created_date - m.received_by_lab_date))/86400)::numeric, 1) p50, round(percentile_cont(0.75) within group (order by extract(epoch from (rv.created_date - m.received_by_lab_date))/86400)::numeric, 1) p75, round(percentile_cont(0.9) within group (order by extract(epoch from (rv.created_date - m.received_by_lab_date))/86400)::numeric, 1) p90\nfrom orders o join shipments s on s.order_id=o.id join samples m on m.shipment_id=s.id\njoin resultvalues rv on m.id in (rv.dna_sample_id, rv.hormone_sample_id)\nwhere coalesce(o.name,'') not ilike %(replacement_pattern)s and o.date_order_paid >= %(timing_since)s"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/paid_to_shipped.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/paid_to_shipped.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect count(*) n, round(percentile_cont(0.25) within group (order by extract(epoch from (os.created_date - o.date_order_paid))/86400)::numeric, 1) p25, round(percentile_cont(0.5) within group (order by extract(epoch from (os.created_date - o.date_order_paid))/86400)::numeric, 1) p50, round(percentile_cont(0.75) within group (order by extract(epoch from (os.created_date - o.date_order_paid))/86400)::numeric, 1) p75, round(percentile_cont(0.9) within group (order by extract(epoch from (os.created_date - o.date_order_paid))/86400)::numeric, 1) p90,\n  count(*) filter (where os.created_date < o.date_order_paid) negative\nfrom orders o join orderstatuses os on os.order_id=o.id and replace(os.new_status,'_',' ') = %(shipped_status)s\nwhere coalesce(o.name,'') not ilike %(replacement_pattern)s and o.date_order_paid >= %(timing_since)s"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/result_to_approved.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/result_to_approved.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect count(*) n, round(percentile_cont(0.25) within group (order by extract(epoch from (a.approved_at - rv.created_date))/86400)::numeric, 1) p25, round(percentile_cont(0.5) within group (order by extract(epoch from (a.approved_at - rv.created_date))/86400)::numeric, 1) p50, round(percentile_cont(0.75) within group (order by extract(epoch from (a.approved_at - rv.created_date))/86400)::numeric, 1) p75, round(percentile_cont(0.9) within group (order by extract(epoch from (a.approved_at - rv.created_date))/86400)::numeric, 1) p90\nfrom resultvalues rv\njoin (select result_values_id, min(created_date) approved_at from resultvalueshistory\n      where adyn_approved group by 1) a on a.result_values_id = rv.id"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/shipped_to_lab.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/shipped_to_lab.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect count(*) n, round(percentile_cont(0.25) within group (order by extract(epoch from (m.received_by_lab_date - os.created_date))/86400)::numeric, 1) p25, round(percentile_cont(0.5) within group (order by extract(epoch from (m.received_by_lab_date - os.created_date))/86400)::numeric, 1) p50, round(percentile_cont(0.75) within group (order by extract(epoch from (m.received_by_lab_date - os.created_date))/86400)::numeric, 1) p75, round(percentile_cont(0.9) within group (order by extract(epoch from (m.received_by_lab_date - os.created_date))/86400)::numeric, 1) p90,\n  count(*) filter (where m.received_by_lab_date < os.created_date) negative,\n  count(*) filter (where m.received_by_lab_date > os.created_date + interval '90 days') over_90_days\nfrom (select order_id, min(created_date) created_date from orderstatuses os where replace(os.new_status,'_',' ') = %(shipped_status)s group by 1) os\njoin orders o on o.id=os.order_id join shipments s on s.order_id=o.id\njoin (select shipment_id, min(received_by_lab_date) received_by_lab_date from samples group by 1) m on m.shipment_id=s.id\nwhere coalesce(o.name,'') not ilike %(replacement_pattern)s and o.date_order_paid >= %(timing_since)s"
+    }
+   ]
+  }
+ ],
+ "51": [],
+ "52": [],
+ "54": [
+  {
+   "id": "funnel.replacement_vs_viewing",
+   "code_path": "adyn_dash/adyn_dash/modules/funnel.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/funnel.py#L168-L171",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/replacement_vs_viewing.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/replacement_vs_viewing.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect exists(select 1 from orders r where r.customer_id=c.id and r.name ilike %(replacement_pattern)s) needed_replacement,\n  count(*) shipped_customers,\n  count(*) filter (where exists(\n      select 1 from orders o2 join shipments s on s.order_id=o2.id join samples m on m.shipment_id=s.id\n      join resultvalues rv on m.id in (rv.dna_sample_id, rv.hormone_sample_id)\n      where o2.customer_id=c.id and rv.customer_viewed_date is not null)) viewed\nfrom customers c\nwhere exists(select 1 from orders o join shipments s on s.order_id=o.id where o.customer_id=c.id)\n  and (select count(*) from orders x where x.customer_id=c.id) < %(bulk_min)s\ngroup by 1"
+    }
+   ]
+  }
+ ],
+ "55": [],
+ "56": [
+  {
+   "id": "funnel.timing_steps",
+   "code_path": "adyn_dash/adyn_dash/modules/funnel.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/funnel.py#L129-L132",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/lab_to_result.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/lab_to_result.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect count(*) n, round(percentile_cont(0.25) within group (order by extract(epoch from (rv.created_date - m.received_by_lab_date))/86400)::numeric, 1) p25, round(percentile_cont(0.5) within group (order by extract(epoch from (rv.created_date - m.received_by_lab_date))/86400)::numeric, 1) p50, round(percentile_cont(0.75) within group (order by extract(epoch from (rv.created_date - m.received_by_lab_date))/86400)::numeric, 1) p75, round(percentile_cont(0.9) within group (order by extract(epoch from (rv.created_date - m.received_by_lab_date))/86400)::numeric, 1) p90\nfrom orders o join shipments s on s.order_id=o.id join samples m on m.shipment_id=s.id\njoin resultvalues rv on m.id in (rv.dna_sample_id, rv.hormone_sample_id)\nwhere coalesce(o.name,'') not ilike %(replacement_pattern)s and o.date_order_paid >= %(timing_since)s"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/paid_to_shipped.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/paid_to_shipped.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect count(*) n, round(percentile_cont(0.25) within group (order by extract(epoch from (os.created_date - o.date_order_paid))/86400)::numeric, 1) p25, round(percentile_cont(0.5) within group (order by extract(epoch from (os.created_date - o.date_order_paid))/86400)::numeric, 1) p50, round(percentile_cont(0.75) within group (order by extract(epoch from (os.created_date - o.date_order_paid))/86400)::numeric, 1) p75, round(percentile_cont(0.9) within group (order by extract(epoch from (os.created_date - o.date_order_paid))/86400)::numeric, 1) p90,\n  count(*) filter (where os.created_date < o.date_order_paid) negative\nfrom orders o join orderstatuses os on os.order_id=o.id and replace(os.new_status,'_',' ') = %(shipped_status)s\nwhere coalesce(o.name,'') not ilike %(replacement_pattern)s and o.date_order_paid >= %(timing_since)s"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/result_to_approved.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/result_to_approved.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect count(*) n, round(percentile_cont(0.25) within group (order by extract(epoch from (a.approved_at - rv.created_date))/86400)::numeric, 1) p25, round(percentile_cont(0.5) within group (order by extract(epoch from (a.approved_at - rv.created_date))/86400)::numeric, 1) p50, round(percentile_cont(0.75) within group (order by extract(epoch from (a.approved_at - rv.created_date))/86400)::numeric, 1) p75, round(percentile_cont(0.9) within group (order by extract(epoch from (a.approved_at - rv.created_date))/86400)::numeric, 1) p90\nfrom resultvalues rv\njoin (select result_values_id, min(created_date) approved_at from resultvalueshistory\n      where adyn_approved group by 1) a on a.result_values_id = rv.id"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/shipped_to_lab.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/shipped_to_lab.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect count(*) n, round(percentile_cont(0.25) within group (order by extract(epoch from (m.received_by_lab_date - os.created_date))/86400)::numeric, 1) p25, round(percentile_cont(0.5) within group (order by extract(epoch from (m.received_by_lab_date - os.created_date))/86400)::numeric, 1) p50, round(percentile_cont(0.75) within group (order by extract(epoch from (m.received_by_lab_date - os.created_date))/86400)::numeric, 1) p75, round(percentile_cont(0.9) within group (order by extract(epoch from (m.received_by_lab_date - os.created_date))/86400)::numeric, 1) p90,\n  count(*) filter (where m.received_by_lab_date < os.created_date) negative,\n  count(*) filter (where m.received_by_lab_date > os.created_date + interval '90 days') over_90_days\nfrom (select order_id, min(created_date) created_date from orderstatuses os where replace(os.new_status,'_',' ') = %(shipped_status)s group by 1) os\njoin orders o on o.id=os.order_id join shipments s on s.order_id=o.id\njoin (select shipment_id, min(received_by_lab_date) received_by_lab_date from samples group by 1) m on m.shipment_id=s.id\nwhere coalesce(o.name,'') not ilike %(replacement_pattern)s and o.date_order_paid >= %(timing_since)s"
+    }
+   ]
+  }
+ ],
+ "57": [
+  {
+   "id": "funnel.kit_outcomes",
+   "code_path": "adyn_dash/adyn_dash/modules/funnel.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/funnel.py#L135-L148",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/kit_outcomes.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/kit_outcomes.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect (coalesce(o.name,'') ilike %(replacement_pattern)s) is_replacement, count(*) shipments,\n  count(*) filter (where exists(select 1 from samples m where m.shipment_id=s.id and m.kind='KIT-SLV')) has_saliva,\n  count(*) filter (where exists(select 1 from samples m where m.shipment_id=s.id and m.kind='KIT-SLV' and m.status='valid')) saliva_valid,\n  count(*) filter (where exists(select 1 from samples m where m.shipment_id=s.id and m.kind='KIT-BLD')) has_blood,\n  count(*) filter (where exists(select 1 from samples m where m.shipment_id=s.id and m.kind='KIT-BLD' and m.status='valid')) blood_valid\nfrom shipments s join orders o on o.id = s.order_id group by 1 order by 1"
+    }
+   ]
+  }
+ ],
+ "58": [],
+ "59": [],
+ "60": [
+  {
+   "id": "funnel.ship_rate_by_state",
+   "code_path": "adyn_dash/adyn_dash/modules/funnel.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/funnel.py#L97-L100",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/customers_raw.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/customers_raw.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nwith ord as (\n  select o.id, o.customer_id, o.date_order_paid, o.status\n  from orders o where coalesce(o.name,'') not ilike %(replacement_pattern)s\n),\nord_c as (\n  select customer_id, count(*) n_orders, min(date_order_paid) first_paid,\n         count(*) filter (where status = %(reserved_status)s) n_reserved\n  from ord group by 1\n),\nst as (\n  select o.customer_id,\n    min(os.created_date) filter (where replace(os.new_status,'_',' ') = %(sent_to_allied_status)s) sent_to_allied,\n    min(os.created_date) filter (where replace(os.new_status,'_',' ') = %(shipped_status)s) shipped\n  from ord o join orderstatuses os on os.order_id = o.id group by 1\n),\nchain as (\n  select o.customer_id, m.id sample_id, m.received_by_lab_date, m.processed_by_lab_date\n  from ord o join shipments s on s.order_id = o.id join samples m on m.shipment_id = s.id\n),\nsamp_c as (\n  select customer_id, min(received_by_lab_date) lab_received, min(processed_by_lab_date) lab_processed\n  from chain group by 1\n),\nres_c as (\n  select ch.customer_id, min(r.created_date) result_created,\n         bool_or(coalesce(r.adyn_approved,false)) result_approved,\n         min(r.customer_viewed_date) result_viewed\n  from chain ch join resultvalues r on ch.sample_id in (r.dna_sample_id, r.hormone_sample_id)\n  group by 1\n),\nappr as (\n  select ch.customer_id, min(h.created_date) filter (where h.adyn_approved) result_approved_date\n  from chain ch join resultvalueshistory h on ch.sample_id in (h.dna_sample_id, h.hormone_sample_id)\n  group by 1\n)\nselect c.id as customer_id, c.created_date,\n  extract(year from age(c.created_date, c.date_of_birth)) as age_at_signup,\n  sa.state,\n  exists(select 1 from coupons_redeemers cr where cr.redeemer_id = c.id) gift_redeemer,\n  exists(select 1 from couponorders co where co.customer_id = c.id) bought_gift,\n  oc.n_orders, oc.n_reserved, oc.first_paid, st.sent_to_allied, st.shipped,\n  sm.lab_received, sm.lab_processed, rc.result_created, rc.result_approved,\n  ap.result_approved_date, rc.result_viewed\nfrom customers c\nleft join ord_c oc on oc.customer_id = c.id\nleft join st on st.customer_id = c.id\nleft join samp_c sm on sm.customer_id = c.id\nleft join res_c rc on rc.customer_id = c.id\nleft join appr ap on ap.customer_id = c.id\nleft join shippingaddresses sa on sa.customer_id = c.id"
+    }
+   ]
+  }
+ ],
+ "62": [],
+ "63": [
+  {
+   "id": "virtual_care.visit_frequency",
+   "code_path": "adyn_dash/adyn_dash/modules/virtual_care.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/virtual_care.py#L285-L291",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/virtual_care/appointments.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/virtual_care/appointments.sql",
+     "sql": "-- Susan Li, virtual_care_pkg/queries.py.\nSELECT id, customer_id, appointment_date, created_date,\n       status, appointment_outcome, sku, patient_interaction_satisfaction\nFROM appointments"
+    }
+   ]
+  }
+ ],
+ "64": [],
+ "65": [],
+ "66": [
+  {
+   "id": "virtual_care.satisfaction",
+   "code_path": "adyn_dash/adyn_dash/modules/virtual_care.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/virtual_care.py#L349-L356",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/virtual_care/appointments.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/virtual_care/appointments.sql",
+     "sql": "-- Susan Li, virtual_care_pkg/queries.py.\nSELECT id, customer_id, appointment_date, created_date,\n       status, appointment_outcome, sku, patient_interaction_satisfaction\nFROM appointments"
+    }
+   ]
+  }
+ ],
+ "68": [
+  {
+   "id": "biomarkers.hormone_by_type",
+   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/biomarkers.py#L113-L120",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  (rv.pipeline_output::jsonb #>> '{genetics,depprs,zscore}')::float as dep_zscore,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F5_Leiden,risk_allele_count}')::int as f5_leiden,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F2_Prothrombin,risk_allele_count}')::int as f2_prothrombin\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect hv.customer_id, hv.sample_id, h.name as hormone,\n       hv.hormone_value::float as value, hv.ref_low::float as ref_low,\n       hv.ref_high::float as ref_high, hv.created_date\nfrom hormonevalues hv join hormones h on h.id = hv.hormone_id"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect customer_id, sku, date_order_placed\nfrom rxorders\nwhere sku like 'AD-BC-%' and sku not in ('AD-BC-EXTERNAL', 'AD-BC-FREE0000')"
+    }
+   ]
+  }
+ ],
+ "69": [
+  {
+   "id": "biomarkers.hormone_by_type",
+   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/biomarkers.py#L113-L120",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  (rv.pipeline_output::jsonb #>> '{genetics,depprs,zscore}')::float as dep_zscore,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F5_Leiden,risk_allele_count}')::int as f5_leiden,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F2_Prothrombin,risk_allele_count}')::int as f2_prothrombin\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect hv.customer_id, hv.sample_id, h.name as hormone,\n       hv.hormone_value::float as value, hv.ref_low::float as ref_low,\n       hv.ref_high::float as ref_high, hv.created_date\nfrom hormonevalues hv join hormones h on h.id = hv.hormone_id"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect customer_id, sku, date_order_placed\nfrom rxorders\nwhere sku like 'AD-BC-%' and sku not in ('AD-BC-EXTERNAL', 'AD-BC-FREE0000')"
+    }
+   ]
+  }
+ ],
+ "70": [
+  {
+   "id": "funnel.kit_outcomes",
+   "code_path": "adyn_dash/adyn_dash/modules/funnel.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/funnel.py#L135-L148",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/funnel/kit_outcomes.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/funnel/kit_outcomes.sql",
+     "sql": "-- Michelle Zuo, funnel_pkg/queries.py. Named parameters are filled from Config.params().\nselect (coalesce(o.name,'') ilike %(replacement_pattern)s) is_replacement, count(*) shipments,\n  count(*) filter (where exists(select 1 from samples m where m.shipment_id=s.id and m.kind='KIT-SLV')) has_saliva,\n  count(*) filter (where exists(select 1 from samples m where m.shipment_id=s.id and m.kind='KIT-SLV' and m.status='valid')) saliva_valid,\n  count(*) filter (where exists(select 1 from samples m where m.shipment_id=s.id and m.kind='KIT-BLD')) has_blood,\n  count(*) filter (where exists(select 1 from samples m where m.shipment_id=s.id and m.kind='KIT-BLD' and m.status='valid')) blood_valid\nfrom shipments s join orders o on o.id = s.order_id group by 1 order by 1"
+    }
+   ]
+  }
+ ],
+ "71": [],
+ "72": [
+  {
+   "id": "biomarkers.hormones_out_of_range",
+   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/biomarkers.py#L99-L105",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect hv.customer_id, hv.sample_id, h.name as hormone,\n       hv.hormone_value::float as value, hv.ref_low::float as ref_low,\n       hv.ref_high::float as ref_high, hv.created_date\nfrom hormonevalues hv join hormones h on h.id = hv.hormone_id"
+    }
+   ]
+  }
+ ],
+ "73": [
+  {
+   "id": "biomarkers.clot_carriers_by_type",
+   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+   "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/modules/biomarkers.py#L165-L169",
+   "queries": [
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  (rv.pipeline_output::jsonb #>> '{genetics,depprs,zscore}')::float as dep_zscore,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F5_Leiden,risk_allele_count}')::int as f5_leiden,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F2_Prothrombin,risk_allele_count}')::int as f2_prothrombin\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect hv.customer_id, hv.sample_id, h.name as hormone,\n       hv.hormone_value::float as value, hv.ref_low::float as ref_low,\n       hv.ref_high::float as ref_high, hv.created_date\nfrom hormonevalues hv join hormones h on h.id = hv.hormone_id"
+    },
+    {
+     "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+     "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5488ece50b5769cb5c457105f2c76b20923efe44/adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+     "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect customer_id, sku, date_order_placed\nfrom rxorders\nwhere sku like 'AD-BC-%' and sku not in ('AD-BC-EXTERNAL', 'AD-BC-FREE0000')"
+    }
+   ]
+  }
+ ]
+}

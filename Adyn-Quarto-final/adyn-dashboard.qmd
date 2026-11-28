@@ -1,0 +1,1010 @@
+---
+title: "Customer analytics"
+logo: adyn-logo.svg
+format:
+  dashboard:
+    theme: [default, adyn.scss]
+    scrolling: true
+    nav-buttons: []
+jupyter: python3
+---
+
+
+# {.toolbar}
+
+```{python}
+#| echo: false
+# ---------------------------------------------------------------------------
+# DATA STEP (runs once, at render time).
+# In the real build this cell queries the warehouse and aggregates customers
+# into one row per (cohort week x age band). Here we fabricate weekly rows that
+# reproduce the mockup's figures exactly: the latest 52 weeks, all ages, sum to
+# the mockup's numbers (9,640 paid, 5,720 North Star, ...), and every step keeps
+# the mockup's conversion ratio. Only aggregates are shipped to the browser.
+# ---------------------------------------------------------------------------
+import numpy as np, pandas as pd
+
+AS_OF = "2026-11-20"
+weeks = pd.date_range(end="2026-11-16", periods=156, freq="W-MON")  # cohort week start (by payment date)
+
+rng = np.random.default_rng(7)
+t = np.arange(156)
+trend = np.linspace(0.55, 1.0, 156) * (1 + 0.08 * np.sin(t / 52 * 2 * np.pi)) * rng.normal(1, 0.06, 156)
+paid_week = trend / trend[-52:].sum() * 9640          # last 52 weeks sum to 9,640
+
+AGES = {"<24": .12, "25–29": .28, "30–34": .33, "35+": .27}
+
+# Funnel steps: (stage, key, label, count in mockup)
+STEPS = [
+  ("Onboarding", "paid", "Paid", 9640), ("Onboarding", "profile", "Profile completed", 8212),
+  ("Onboarding", "por_order", "PoR order approved", 8050), ("Onboarding", "admin_order", "Admin order approved", 7990),
+  ("Kit & samples", "shipped", "Test shipped", 7900), ("Kit & samples", "delivered", "≥1 test delivered", 7720),
+  ("Kit & samples", "medbio", "Med bio completed", 7180), ("Kit & samples", "dna_ret", "DNA returned", 7010),
+  ("Kit & samples", "dna_valid", "≥1 valid DNA sample", 6620), ("Kit & samples", "blood_ret", "Blood returned", 6560),
+  ("Kit & samples", "blood_valid", "≥1 valid blood sample", 6150),
+  ("Results", "results", "Results generated", 5980), ("Results", "admin_res", "Admin result approved", 5900),
+  ("Results", "por_res", "PoR result approved", 5850), ("Results", "viewed", "Results viewed by customer", 5320),
+  ("Virtual care", "vc_booked", "≥1 virtual care booked", 1680), ("Virtual care", "vc_done", "≥1 virtual care completed", 1330),
+  ("Virtual care", "rx", "≥1 Rx record", 890), ("Virtual care", "vc_repeat", ">1 virtual care visit", 520),
+]
+# Other additive counts used on the pages
+EXTRA = {"northstar": 5720, "stalled": 1030, "vc_followup": 410, "vc_rxrenew": 250, "vc_labrev": 190,
+         "st_CA": 1420, "st_TX": 1010, "st_NY": 930, "st_FL": 860, "st_NC": 540, "st_WA": 510}
+COUNTS = {k: n for _, k, _, n in STEPS} | EXTRA
+
+rows = []
+for w, p in zip(weeks, paid_week):
+    for age, share in AGES.items():
+        base = p * share
+        rows.append({"week": w.strftime("%Y-%m-%d"), "age": age,
+                     **{k: round(base * n / 9640, 3) for k, n in COUNTS.items()}})
+
+ojs_define(weekly=rows, steps=[dict(stage=s, key=k, label=l) for s, k, l, _ in STEPS], asOf=AS_OF)
+
+import sys
+sys.path.insert(0, ".")
+# One weekly dataset per chart, so every chart filters in the browser (see dashboard_data.py).
+from dashboard_data import build_cubes
+ojs_define(cubes=build_cubes([w.strftime("%Y-%m-%d") for w in weeks], paid_week))
+
+# SQL, code links, filter status and proposed filter.date field per card (lineage.py, chart_meta.json)
+import sys
+sys.path.insert(0, ".")
+from lineage import build_lineage
+ojs_define(lineage=build_lineage())
+```
+
+::: {.d-none}
+```{ojs}
+//| echo: false
+// ---- Shared helpers and the filtered totals every page reads ---------------
+DAY = 864e5
+```
+
+```{ojs}
+//| echo: false
+asOfDate = new Date(asOf + "T00:00:00Z")
+```
+
+```{ojs}
+//| echo: false
+rowsAll = weekly.map(d => ({...d, week: new Date(d.week + "T00:00:00Z")}))
+```
+
+```{ojs}
+//| echo: false
+range = rangeFor(preset, d1, d2)
+```
+
+```{ojs}
+//| echo: false
+rows = rowsAll.filter(r => r.week >= range[0] && r.week <= range[1] && (age === "All ages" || r.age === age))
+```
+
+```{ojs}
+//| echo: false
+tot = Object.fromEntries(Object.keys(weekly[0]).filter(k => k !== "week" && k !== "age").map(k => [k, d3.sum(rows, r => r[k])]))
+```
+
+```{ojs}
+//| echo: false
+f = v => Math.round(v).toLocaleString("en-US")
+```
+
+```{ojs}
+//| echo: false
+pc = (a, b) => b ? (a / b * 100).toFixed(1) + "%" : "–"
+```
+
+```{ojs}
+//| echo: false
+fmtD = d => d.toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"})
+
+// Palette and chart defaults (same colours as the mockup)
+```
+
+```{ojs}
+//| echo: false
+A = "#A2CBB3"
+```
+
+```{ojs}
+//| echo: false
+B = "#D9AB87"
+```
+
+```{ojs}
+//| echo: false
+D = "#A5BEC3"
+```
+
+```{ojs}
+//| echo: false
+E = "#F0CE7C"
+```
+
+```{ojs}
+//| echo: false
+P = "#C7B5AA"
+```
+
+```{ojs}
+//| echo: false
+pal = [A, B, D, P]
+```
+
+```{ojs}
+//| echo: false
+// Chart text matches the rest of the page: Inter 12px in the muted Seafoam used for secondary text
+chartStyle = { return {background: "transparent", color: "rgba(214, 238, 225, 0.75)", fontFamily: "Inter, system-ui, sans-serif", fontSize: "12px"}; }
+```
+
+```{ojs}
+//| echo: false
+// Wait (briefly) for Inter so label widths are measured with the real font
+fontsReady = Promise.race([document.fonts.load("12px Inter"), new Promise(r => setTimeout(r, 1500))])
+```
+
+```{ojs}
+//| echo: false
+measure = {
+  fontsReady;
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = "12px Inter, system-ui, sans-serif";
+  return s => ctx.measureText(String(s)).width;
+}
+```
+
+```{ojs}
+//| echo: false
+// Put a long axis label on two lines (split at the most balanced space) when it doesn't fit
+wrapLabel = (s, maxW) => {
+  s = String(s);
+  const words = s.split(" ");
+  if (measure(s) <= maxW || words.length < 2) return s;
+  let best = s, bestW = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(" "), b = words.slice(i).join(" ");
+    const m = Math.max(measure(a), measure(b));
+    if (m < bestW) { bestW = m; best = a + "\n" + b; }
+  }
+  return best;
+}
+```
+
+```{ojs}
+//| echo: false
+esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c])
+```
+
+```{ojs}
+//| echo: false
+// Responsive chart + tooltip modelled on the Chart.js one in the original mockup.
+// build(width) draws the Plot chart at the card's real width, so 12px text stays 12px.
+// tip(datum) returns {title, rows: [[colour, label, value]]} for the hovered item.
+chart = (build, tip) => {
+  const wrap = document.createElement("div");
+  wrap.className = "chart-wrap";
+  const box = document.createElement("div");
+  box.className = "chart-tip";
+  let plot = null, drawn = 0, px = 0, py = 0;
+  // In the expanded (full-screen) card, plots grow with the window instead of staying card-sized
+  const heightFor = base => wrap.closest('[data-full-screen="true"]') ? Math.max(base, Math.round(window.innerHeight * 0.65)) : base;
+  const place = () => {
+    if (box.style.display !== "block") return;
+    const W = wrap.clientWidth, H = wrap.clientHeight, tw = box.offsetWidth, th = box.offsetHeight;
+    let left = px + 12, side = "left";
+    if (left + tw > W) { left = px - 12 - tw; side = "right"; }
+    left = Math.max(0, Math.min(left, W - tw));
+    const top = Math.max(0, Math.min(py - th / 2, H - th));
+    box.style.left = left + "px";
+    box.style.top = top + "px";
+    box.dataset.side = side;
+    box.style.setProperty("--caret", Math.max(8, Math.min(th - 8, py - top)) + "px");
+  };
+  const show = () => {
+    const d = plot && plot.value;
+    if (d == null) { box.style.display = "none"; return; }
+    const t = tip(d);
+    box.innerHTML = (t.title != null ? `<div class="tt">${esc(t.title)}</div>` : "") +
+      t.rows.map(([c, l, v]) => `<div class="tr"><i style="background:${c}"></i><span>${l ? esc(l) + ": " : ""}${esc(v)}</span></div>`).join("");
+    box.style.display = "block";
+    place();
+  };
+  const ro = new ResizeObserver(([entry]) => {
+    if (!wrap.isConnected) { ro.disconnect(); return; }
+    const w = Math.floor(entry.contentRect.width);
+    if (w < 40 || Math.abs(w - drawn) < 2) return;
+    drawn = w;
+    plot = build(w, heightFor);
+    plot.addEventListener("input", show);
+    box.style.display = "none";
+    wrap.replaceChildren(plot, box);
+  });
+  ro.observe(wrap);
+  wrap.addEventListener("pointermove", e => {
+    const r = wrap.getBoundingClientRect();
+    px = e.clientX - r.left;
+    py = e.clientY - r.top;
+    place();
+  });
+  wrap.addEventListener("pointerleave", () => { box.style.display = "none"; });
+  return wrap;
+}
+```
+
+```{ojs}
+//| echo: false
+ages = ["<24", "25–29", "30–34", "35+"]
+```
+
+```{ojs}
+//| echo: false
+kpis = items => htl.html`<div class="kpis">${items.map(([v, l]) => htl.html`<div class="kpi"><b>${v}</b><span>${l}</span></div>`)}</div>`
+```
+
+```{ojs}
+//| echo: false
+intro = t => htl.html`<div class="intro"><h2>${t}</h2></div>`
+```
+
+```{ojs}
+//| echo: false
+insight = t => htl.html`<div class="ins"><b>Insight.</b> ${t}</div>`
+
+// Horizontal / vertical bar helpers
+```
+
+```{ojs}
+//| echo: false
+// Quarto rewrites literal Plot.plot({...}) calls to resize them with their card. These charts size
+// themselves (see chart), so they call Plot.plot through this wrapper, which Quarto leaves alone.
+plotChart = options => Plot.plot(options)
+```
+
+```{ojs}
+//| echo: false
+// Horizontal bars: data = [[label, value, colour?], ...]; tip formats the hovered value
+hbar = (data, {xLabel, yLabel, xDomain, name = null, tip = v => String(v), color = B} = {}) => chart((w, h) => {
+  const ml = Math.ceil(d3.max(data, d => measure(d[0]))) + 36;
+  return plotChart({
+    style: chartStyle, width: w, height: h(250), marginLeft: ml, marginRight: 16, marginBottom: 44,
+    x: {label: xLabel, labelAnchor: "center", labelArrow: "none", grid: true, domain: xDomain, nice: !xDomain},
+    y: {label: yLabel, labelAnchor: "center", labelArrow: "none", labelOffset: ml - 4, domain: data.map(d => d[0]), padding: 0.25},
+    color: {type: "identity"},
+    marks: [
+      Plot.barX(data, {x: d => d[1], y: d => d[0], fill: d => d[2] || color, rx: 3}),
+      Plot.barX(data, Plot.pointerY({x: d => d[1], y: d => d[0], fill: "#000", fillOpacity: 0.18, rx: 3})),
+      Plot.ruleX([0], {strokeOpacity: 0.4})
+    ]
+  });
+}, d => ({title: d[0], rows: [[d[2] || color, name, tip(d[1])]]}))
+```
+
+```{ojs}
+//| echo: false
+// Vertical bars: data = [[label, value, colour?], ...]
+vbar = (data, {xLabel, yLabel, yDomain, name = null, tip = v => String(v), color = D} = {}) => chart((w, h) => {
+  const ml = 58, mr = 12, step = (w - ml - mr) / data.length;
+  const fmt = s => wrapLabel(s, step - 8);
+  const twoLines = data.some(d => fmt(d[0]).includes("\n"));
+  return plotChart({
+    style: chartStyle, width: w, height: h(260), marginLeft: ml, marginRight: mr, marginBottom: twoLines ? 62 : 48, clip: true,
+    x: {label: xLabel, labelAnchor: "center", labelArrow: "none", labelOffset: twoLines ? 52 : 38, domain: data.map(d => d[0]), tickFormat: fmt, padding: 0.2},
+    y: {label: yLabel, labelAnchor: "center", labelArrow: "none", labelOffset: 46, grid: true, domain: yDomain, nice: !yDomain},
+    color: {type: "identity"},
+    marks: [
+      Plot.barY(data, {x: d => d[0], y: d => d[1], fill: d => d[2] || color, rx: 3}),
+      Plot.barY(data, Plot.pointerX({x: d => d[0], y: d => d[1], fill: "#000", fillOpacity: 0.18, rx: 3})),
+      Plot.ruleY([0], {strokeOpacity: 0.4})
+    ]
+  });
+}, d => ({title: d[0], rows: [[d[2] || color, name, tip(d[1])]]}))
+```
+
+```{ojs}
+//| echo: false
+// Grouped (or stacked) bars with a legend: groups along x, one bar per series; unit is appended in the tooltip
+grouped = (groups, series, {stacked = false, xLabel, yLabel, yDomain, unit = ""} = {}) => {
+  const data = series.flatMap(([name, vals], si) => vals.map((v, gi) => ({g: groups[gi], s: name, v, si})));
+  const names = series.map(s => s[0]);
+  return chart((w, h) => {
+    const ml = 58, mr = 12, step = (w - ml - mr) / groups.length;
+    const fmt = s => wrapLabel(s, step - 8);
+    const twoLines = groups.some(g => fmt(g).includes("\n"));
+    return plotChart({
+      style: chartStyle, width: w, height: h(235), marginLeft: ml, marginRight: mr, marginBottom: twoLines ? 62 : 48, clip: !!yDomain,
+      fx: stacked ? undefined : {axis: "bottom", label: xLabel, labelAnchor: "center", labelArrow: "none", labelOffset: twoLines ? 52 : 38, domain: groups, padding: 0.15, tickFormat: fmt},
+      x: stacked ? {label: xLabel, labelAnchor: "center", labelArrow: "none", labelOffset: twoLines ? 52 : 38, domain: groups, tickFormat: fmt, padding: 0.2} : {axis: null, domain: names, padding: 0.1},
+      y: {label: yLabel, labelAnchor: "center", labelArrow: "none", labelOffset: 46, grid: true, domain: yDomain, nice: !yDomain},
+      color: {domain: names, range: pal, legend: true, swatchSize: 10},
+      marks: stacked ? [
+        Plot.barY(data, {x: "g", y: "v", fill: "s"}),
+        Plot.barY(data, Plot.pointerX({x: "g", y: "v", fill: "#000", fillOpacity: 0.18})),
+        Plot.ruleY([0], {strokeOpacity: 0.4})
+      ] : [
+        Plot.barY(data, {fx: "g", x: "s", y: "v", fill: "s", rx: 2}),
+        Plot.barY(data, Plot.pointerX({fx: "g", x: "s", y: "v", fill: "#000", fillOpacity: 0.18, rx: 2})),
+        Plot.ruleY([0], {strokeOpacity: 0.4})
+      ]
+    });
+  }, d => ({title: d.g, rows: [[pal[d.si], d.s, `${d.v}${unit}`]]}));
+}
+```
+
+```{ojs}
+//| echo: false
+// Line chart with points: S = [[name, values, colour]], xs = shared x values.
+// Each series has its own dash pattern AND marker shape, so it can be told apart without colour.
+lineChart = (S, xs, {xLabel, yLabel, unit = "", yDomain, title = x => String(x)} = {}) => {
+  const dashes = ["none", "9 5", "2 4", "12 4 2 4", "18 6"];
+  const symbols = ["circle", "square", "triangle", "diamond", "star"];
+  const shapes = {
+    circle: '<circle cx="22" cy="7" r="4.5"/>',
+    square: '<rect x="18" y="3" width="8" height="8"/>',
+    triangle: '<polygon points="22,1.5 28,12 16,12"/>',
+    diamond: '<polygon points="22,0.5 26.5,7 22,13.5 17.5,7"/>',
+    star: '<polygon points="22,0.5 23.8,5 28.5,5.2 24.8,8.2 26,13 22,10.3 18,13 19.2,8.2 15.5,5.2 20.2,5"/>'
+  };
+  const series = S.map(([name, v, c], i) => ({name, c, dash: dashes[i % 5], symbol: symbols[i % 5], pts: v.map((y, j) => ({s: name, x: xs[j], y, c}))}));
+  const data = series.flatMap(d => d.pts);
+  const legend = document.createElement("div");
+  legend.className = "line-legend";
+  legend.innerHTML = series.map(d => `<span><svg width="44" height="14" viewBox="0 0 44 14" aria-hidden="true"><line x1="0" x2="44" y1="7" y2="7" stroke="${d.c}" stroke-width="3" stroke-dasharray="${d.dash}"/><g fill="${d.c}">${shapes[d.symbol]}</g></svg>${esc(d.name)}</span>`).join("");
+  const plot = chart((w, h) => plotChart({
+    style: chartStyle, width: w, height: h(240), marginLeft: 58, marginRight: 16, marginBottom: 46, marginTop: 14,
+    x: {label: xLabel, labelAnchor: "center", labelArrow: "none", labelOffset: 38},
+    y: {label: yLabel, labelAnchor: "center", labelArrow: "none", labelOffset: 46, grid: true, domain: yDomain},
+    marks: [
+      ...series.map(d => Plot.lineY(d.pts, {x: "x", y: "y", stroke: d.c, strokeWidth: 3.5, strokeDasharray: d.dash, curve: "monotone-x"})),
+      ...series.map(d => Plot.dot(d.pts, {x: "x", y: "y", fill: d.c, stroke: d.c, symbol: d.symbol, r: 5})),
+      Plot.dot(data, Plot.pointer({x: "x", y: "y", fill: d => d.c, r: 7, stroke: "#fff", strokeWidth: 2}))
+    ]
+  }), d => ({title: title(d.x), rows: [[d.c, d.s, `${d.y}${unit}`]]}));
+  const box = document.createElement("div");
+  box.append(legend, plot);
+  return box;
+}
+```
+
+```{ojs}
+//| echo: false
+// Weekly paid customers for the selected period and age group
+weeklyChart = rs => {
+  const pts = d3.rollups(rs, v => d3.sum(v, d => d.paid), d => +d.week).map(([w, v]) => ({w: new Date(w), v})).sort((a, b) => a.w - b.w);
+  return chart((w, h) => plotChart({
+    style: chartStyle, width: w, height: h(260), marginLeft: 58, marginRight: 16, marginBottom: 56,
+    x: {label: "Week (start date)", labelAnchor: "center", labelArrow: "none", labelOffset: 49, type: "utc"},
+    y: {label: "Paid customers (count)", labelAnchor: "center", labelArrow: "none", labelOffset: 46, grid: true, nice: true},
+    marks: [
+      Plot.areaY(pts, {x: "w", y: "v", fill: A, fillOpacity: 0.18, curve: "monotone-x"}),
+      Plot.lineY(pts, {x: "w", y: "v", stroke: A, strokeWidth: 2, curve: "monotone-x"}),
+      Plot.ruleY([0], {strokeOpacity: 0.4}),
+      Plot.ruleX(pts, Plot.pointerX({x: "w", stroke: "currentColor", strokeOpacity: 0.35})),
+      Plot.dot(pts, Plot.pointerX({x: "w", y: "v", r: 5, fill: A, stroke: "#fff", strokeWidth: 1.5}))
+    ]
+  }), d => ({title: "Week of " + fmtD(d.w), rows: [[A, "Paid customers", f(d.v)]]}));
+}
+```
+
+```{ojs}
+//| echo: false
+table = (data, opts = {}) => Inputs.table(data, {rows: 30, select: false, layout: "auto", ...opts})
+```
+
+```{ojs}
+//| echo: false
+// Card wrapper: its own date picker (default: follow the header), the "SQL & code" panel and the chart.
+// render(S) draws the card from a selection. The age filter always comes from the header.
+info = (id, header, render) => {
+  const openPanels = window.adynOpenPanels || (window.adynOpenPanels = new Set());
+  const cardDates = window.adynCardDates || (window.adynCardDates = {});
+  const m = lineage[id];
+  const safe = v => String(v).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+  const link = (url, text) => `<a href="${url}" target="_blank" rel="noopener">${safe(text)}</a>`;
+  const queries = m.charts.length
+    ? `<p><b>Closest back-end query.</b> It is not connected yet and does not produce the numbers shown here.</p>` +
+      m.charts.map(c => `<p><b>${safe(c.id)}</b> · ${link(c.code_url, "Python code on GitHub")}</p>` +
+        c.queries.map(q => `<p>${link(q.url, q.path)}</p><pre tabindex="0">${safe(q.sql)}</pre>`).join("")).join("")
+    : `<p><b>No back-end query exists for this chart yet.</b></p>`;
+  const presets = [["", "Dashboard dates"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["365", "Last 12 months"],
+    ["ytd", "Year to date"], ["y2025", "2025"], ["y2024", "2024"], ["custom", "Custom range…"]];
+  const root = document.createElement("div");
+  const bar = document.createElement("div");
+  bar.className = "card-info";
+  bar.innerHTML = `<label class="card-date">Dates <select aria-label="Date range for this chart">${presets.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label>
+    <span class="card-custom"><input type="date" aria-label="From date" min="2023-11-27" max="${asOf}"> to <input type="date" aria-label="To date" min="2023-11-27" max="${asOf}"></span>
+    <button type="button" class="card-reset">Reset to dashboard</button>
+    <span class="badge-status">Sample data</span>
+    <details><summary title="Show the SQL query, code link and date field for this chart">ⓘ SQL &amp; code</summary><div class="panel-body">
+    <p><b>filter.date field</b> (the date this chart is filtered on): <code>${safe(m.date_field)}</code> (to be confirmed)</p>
+    ${queries}</div></details>
+    <span class="card-range" role="status"></span>`;
+  const slot = document.createElement("div");
+  const select = bar.querySelector("select"), custom = bar.querySelector(".card-custom");
+  const [fromBox, toBox] = custom.querySelectorAll("input");
+  const reset = bar.querySelector(".card-reset"), note = bar.querySelector(".card-range");
+  const asDate = v => v ? new Date(v + "T00:00:00Z") : null;
+  const iso = d => d.toISOString().slice(0, 10);
+  const draw = () => {
+    const own = cardDates[id];
+    const S = makeSelection(own ? rangeFor(own.preset, asDate(own.from), asDate(own.to)) : header.range, header.age);
+    select.value = own ? own.preset : "";
+    custom.style.display = own && own.preset === "custom" ? "" : "none";
+    if (own && own.preset === "custom") { fromBox.value = own.from; toBox.value = own.to; }
+    reset.style.display = own ? "" : "none";
+    bar.classList.toggle("own-dates", !!own);
+    note.textContent = own ? `This chart only: ${fmtD(S.range[0])} – ${fmtD(S.range[1])}` : "";
+    slot.style.minHeight = slot.offsetHeight ? slot.offsetHeight + "px" : "";
+    if (S.empty) {
+      const none = document.createElement("p");
+      none.className = "no-data";
+      none.textContent = "No data for this date range. Choose a longer period.";
+      slot.replaceChildren(none);
+    } else slot.replaceChildren(render(S));
+    requestAnimationFrame(() => requestAnimationFrame(() => { slot.style.minHeight = ""; }));
+  };
+  select.addEventListener("change", () => {
+    if (!select.value) delete cardDates[id];
+    else cardDates[id] = {preset: select.value, from: iso(header.range[0] < asDate("2023-11-27") ? asDate("2023-11-27") : header.range[0]), to: iso(header.range[1] > asOfDate ? asOfDate : header.range[1])};
+    draw();
+  });
+  for (const [box, key] of [[fromBox, "from"], [toBox, "to"]]) box.addEventListener("change", () => { if (cardDates[id] && box.value) { cardDates[id][key] = box.value; draw(); } });
+  reset.addEventListener("click", () => { delete cardDates[id]; draw(); });
+  // native "input" events from these controls must not reach Observable
+  bar.addEventListener("input", e => e.stopPropagation());
+  const details = bar.querySelector("details");
+  details.open = openPanels.has(id);
+  details.querySelector("summary").addEventListener("click", () => { details.open ? openPanels.delete(id) : openPanels.add(id); });
+  details.addEventListener("keydown", e => { if (e.key === "Escape") { details.open = false; openPanels.delete(id); details.querySelector("summary").focus(); } });
+  root.append(bar, slot);
+  draw();
+  return root;
+}
+```
+
+```{ojs}
+//| echo: false
+// Date window for a preset ("30", "ytd", "y2025", "custom"...). Used by the header filter and by each card.
+rangeFor = (p, from, to) => {
+  const t = asOfDate;
+  if (/^\d+$/.test(p)) return [new Date(+t - (+p - 1) * DAY), t];
+  if (p === "ytd") return [new Date(Date.UTC(t.getUTCFullYear(), 0, 1)), t];
+  if (p.startsWith("y")) { const y = +p.slice(1); return [new Date(Date.UTC(y, 0, 1)), new Date(Date.UTC(y, 11, 31))]; }
+  const a = from || t, b = to || t;
+  return a <= b ? [a, b] : [b, a];
+}
+```
+
+```{ojs}
+//| echo: false
+weekList = Array.from(new Set(weekly.map(d => d.week))).sort()
+```
+
+```{ojs}
+//| echo: false
+// Everything a card needs for one date window and age choice. All filtering happens here, in the browser.
+makeSelection = (window_, ageChoice) => {
+  const weekIdx = [];
+  weekList.forEach((w, i) => { const d = new Date(w + "T00:00:00Z"); if (d >= window_[0] && d <= window_[1]) weekIdx.push(i); });
+  const ageIdx = ageChoice === "All ages" ? ages.map((_, i) => i) : [ages.indexOf(ageChoice)];
+  const picked = rowsAll.filter(r => r.week >= window_[0] && r.week <= window_[1] && (ageChoice === "All ages" || r.age === ageChoice));
+  const totals = Object.fromEntries(Object.keys(weekly[0]).filter(k => k !== "week" && k !== "age").map(k => [k, d3.sum(picked, r => r[k])]));
+  return {range: window_, age: ageChoice, weekIdx, ageIdx, ageList: ageIdx.map(i => ages[i]), rows: picked, tot: totals, empty: !picked.length};
+}
+```
+
+```{ojs}
+//| echo: false
+// Add up a dataset over the selected weeks and ages (or one age band). Returns {"cat|cat": {measure: sum}}.
+sums = (S, name, onlyAge = null) => {
+  const c = cubes[name], C = c.cats.length, M = c.measures.length, A = ages.length;
+  const out = c.cats.map(() => new Array(M).fill(0));
+  for (const w of S.weekIdx) for (const a of (onlyAge === null ? S.ageIdx : [onlyAge])) {
+    const base = (w * A + a) * C * M;
+    for (let i = 0; i < C; i++) for (let m = 0; m < M; m++) out[i][m] += c.v[base + i * M + m];
+  }
+  return Object.fromEntries(c.cats.map((k, i) => [k.join("|"), Object.fromEntries(c.measures.map((n, m) => [n, out[i][m]]))]));
+}
+```
+
+```{ojs}
+//| echo: false
+// Percentage from summed numerator and denominator (never an average of percentages)
+ratio = (a, b) => b ? 100 * a / b : NaN
+```
+
+```{ojs}
+//| echo: false
+r1 = v => Number.isFinite(v) ? Math.round(v * 10) / 10 : 0
+```
+
+```{ojs}
+//| echo: false
+show = (v, unit = "") => Number.isFinite(v) ? v.toFixed(1) + unit : "–"
+```
+
+```{ojs}
+//| echo: false
+// Share of each label within a dataset, in percent
+shareOf = (S, name, labels, prefix = "") => {
+  const t = sums(S, name), values = labels.map(l => t[prefix + l].n), all = d3.sum(values);
+  return values.map(v => ratio(v, all));
+}
+```
+
+```{ojs}
+//| echo: false
+// Median from binned counts: find the bin holding the middle value and interpolate inside it
+medianOf = (S, name, group, onlyAge = null) => {
+  const t = sums(S, name, onlyAge), width = cubes[name].width[group];
+  const bins = Object.entries(t).filter(([k]) => k.slice(0, k.lastIndexOf("|")) === group)
+    .map(([k, m]) => [+k.slice(k.lastIndexOf("|") + 1), m.n]).sort((a, b) => a[0] - b[0]);
+  const half = d3.sum(bins, b => b[1]) / 2;
+  if (!half) return NaN;
+  let seen = 0;
+  for (const [centre, n] of bins) {
+    if (n > 0 && seen + n >= half - 1e-9) return centre - width / 2 + (half - seen) / n * width;
+    seen += n;
+  }
+  return NaN;
+}
+```
+
+```{ojs}
+//| echo: false
+// Unadjusted odds ratio from the four summed counts
+oddsRatio = m => (m.yes_with / m.no_with) / (m.yes_without / m.no_without)
+```
+
+```{ojs}
+//| echo: false
+hormoneSeries = (S, name) => ["No birth control", "Estrogen + progestin", "Progestin-only"]
+  .map(bc => [bc, S.ageIdx.map(a => r1(medianOf(S, name, bc, a)))])
+```
+
+```{ojs}
+//| echo: false
+visitSeries = S => {
+  const t = sums(S, "visits"), buckets = ["0 visits", "1 visit", "2 visits", "3+ visits"];
+  return buckets.map(b => [b, VT.map(v => r1(ratio(t[v + "|" + b].n, d3.sum(buckets, x => t[v + "|" + x].n))))]);
+}
+```
+
+```{ojs}
+//| echo: false
+VT = ["Initial", "Follow-up", "Rx renewal", "Lab review"]
+```
+
+```{ojs}
+//| echo: false
+VS = [["0 visits", [58, 81, 88, 70]], ["1 visit", [32, 13, 8, 22]], ["2 visits", [7, 4, 3, 6]], ["3+ visits", [3, 2, 1, 2]]]
+```
+
+```{ojs}
+//| echo: false
+BC = [["No birth control", [88, 80, 68, 50]], ["Estrogen + progestin", [34, 33, 31, 28]], ["Progestin-only", [55, 52, 48, 40]]]
+```
+
+```{ojs}
+//| echo: false
+SH = [["No birth control", [52, 54, 58, 64]], ["Estrogen + progestin", [146, 142, 138, 130]], ["Progestin-only", [72, 72, 70, 70]]]
+```
+
+```{ojs}
+//| echo: false
+header = { return {range, age}; }
+```
+
+```{ojs}
+//| echo: false
+now = makeSelection(range, age)
+```
+
+:::
+
+```{ojs}
+viewof preset = Inputs.select(new Map([
+  ["Last 30 days", "30"], ["Last 90 days", "90"], ["Last 12 months", "365"], ["Year to date", "ytd"],
+  ["2025", "y2025"], ["2024", "y2024"], ["Custom range…", "custom"]]), {value: "365"})
+```
+
+```{ojs}
+viewof d1 = Inputs.date({label: "From", value: "2024-01-01", min: "2023-11-27", max: asOf})
+```
+
+```{ojs}
+viewof d2 = Inputs.date({label: "To", value: asOf, min: "2023-11-27", max: asOf})
+```
+
+```{ojs}
+viewof age = Inputs.select(["All ages", ...ages])
+```
+
+```{ojs}
+{
+  // Show the From/To pickers only when "Custom range…" is chosen
+  for (const v of [viewof d1, viewof d2]) { const box = v.closest(".cell-output-display") || v; box.style.display = preset === "custom" ? "" : "none"; }
+  return htl.html`<span class="period-note">Showing <b>${fmtD(range[0])} – ${fmtD(range[1])}</b> · ${age} · data as of ${fmtD(asOfDate)}</span>`;
+}
+```
+
+# Overview
+
+## Row
+
+```{ojs}
+htl.html`<div class="top-block">${intro("Overview")}<div class="hero"><b>${f(tot.northstar)}</b><span><strong>North Star:</strong> customers with a completed med bio, at least one valid DNA sample and at least one valid blood sample.</span><i>${pc(tot.northstar, tot.paid)} of paid customers</i></div>${kpis([[f(tot.paid), "Customers paid"], [pc(tot.viewed, tot.paid), "Viewed their results"],
+      [pc(tot.vc_booked, tot.viewed), "Results viewers who booked care"], [pc(tot.vc_repeat, tot.vc_done), "Completers with a repeat visit"]])}${insight(`The biggest drop is between results viewed and virtual care booked: ${pc(tot.viewed - tot.vc_booked, tot.viewed)} of customers who view results never book a visit.`)}</div>`
+```
+
+## Row
+
+::: {.card title="Fulfillment: journey segments"}
+```{ojs}
+info("43", header, S => {
+  const names = ["Fast completers", "Steady", "Long waiters", "Stalled after profile", "Replacement loops"], v = shareOf(S, "segments", names);
+  return hbar(names.map((n, i) => [n, r1(v[i]), [A, B, D, E, P][i]]), {xLabel: "Share of customers (%)", yLabel: "Journey segment", name: "Share of customers", tip: v => v + "%"});
+})
+```
+[Segments come from clustering time between steps. Fast completers finish within about 3 weeks, long waiters take over 6 weeks, and stalled customers finish their profile but never return a sample.]{.desc}
+:::
+
+::: {.card title="Virtual care: visits per customer"}
+```{ojs}
+info("44", header, S => grouped(VT, visitSeries(S), {stacked: true, xLabel: "Visit type", yLabel: "Share of customers (%)", yDomain: [0, 100], unit: "%"}))
+```
+[Share of customers with 0, 1, 2 or 3+ completed visits, by visit type.]{.desc}
+:::
+
+::: {.card title="Hormones: estradiol by birth control"}
+```{ojs}
+info("45", header, S => grouped(S.ageList, hormoneSeries(S, "estradiol"), {xLabel: "Age group (years)", yLabel: "Estradiol (pg/mL)", unit: " pg/mL"}))
+```
+[Median estradiol (pg/mL) by age band.]{.desc}
+:::
+
+## Row
+
+::: {.card title="Customer funnel, grouped by stage"}
+```{ojs}
+info("46", header, S => htl.html`<div class="funnel"><div class="fr funnel-axis"><span>Journey step</span><div>Bar length: share of paid customers (%), 0 to 100</div><em>Customers (count) · %</em></div>${d3.groups(steps, s => s.stage).map(([stage, ss]) => htl.html`<h4>${stage}</h4>${ss.map(s => htl.html`
+  <div class="fr ${s.key === "vc_booked" ? "hl" : ""}"><span>${s.label}</span>
+    <div class="fb"><div style="width:${S.tot[s.key] / S.tot.paid * 100}%"></div></div>
+    <em>${f(S.tot[s.key])} · ${pc(S.tot[s.key], S.tot.paid)}</em></div>`)}`)}</div>`)
+```
+[Highlighted row: results viewed to virtual care booked, the largest drop in the funnel.]{.desc}
+:::
+
+# Customer Journey
+
+## Row
+
+```{ojs}
+{
+  const viewDays = medianOf(now, "kpi_days", "paid_to_viewed");
+  const steps_ = ["Complete profile", "View results", "Complete med bio", "Return DNA", "Return blood", "Book virtual care"]
+    .map(n => [n, medianOf(now, "step_days", n)]).sort((a, b) => a[1] - b[1]);
+  const fast = steps_[0], slow = steps_[steps_.length - 1];
+  return htl.html`<div class="top-block">${intro("Customer Journey")}${kpis([[f(tot.paid), "Customers paid"], [f(tot.northstar), "Reached the North Star"], [Number.isFinite(viewDays) ? `${r1(viewDays)} days` : "–", "Median paid to results viewed"], [f(tot.stalled), "Stalled after profile"]])}${insight(now.empty ? "No data for this selection." : `"${slow[0]}" is the slowest step customers control (${show(slow[1])} days median). "${fast[0]}" is the fastest at ${show(fast[1])} days.`)}</div>`;
+}
+```
+
+## Row
+
+::: {.card title="Paid customers per week, selected period"}
+```{ojs}
+info("48", header, S => weeklyChart(S.rows))
+```
+[Weekly paid customers for the selected dates and age group.]{.desc}
+:::
+
+## Row
+
+::: {.card title="Customer counts by step"}
+```{ojs}
+info("49", header, S => table(steps.map((s, i) => ({
+  "Step": s.label, "Customers": Math.round(S.tot[s.key]),
+  "% of paid": +(S.tot[s.key] / S.tot.paid * 100).toFixed(1),
+  "% of prior step": i ? +(S.tot[s.key] / S.tot[steps[i - 1].key] * 100).toFixed(1) : null})),
+  {format: {"% of paid": v => v.toFixed(1) + "%", "% of prior step": v => v == null ? "—" : v.toFixed(1) + "%"}}))
+```
+:::
+
+## Row
+
+::: {.card title="Median days per customer-controlled step"}
+```{ojs}
+info("50", header, S => hbar(["Complete profile", "View results", "Complete med bio", "Return DNA", "Return blood", "Book virtual care"]
+  .map(n => [n, r1(medianOf(S, "step_days", n))]).sort((a, b) => a[1] - b[1]),
+  {xLabel: "Median time (days)", yLabel: "Customer step", name: "Median", tip: v => v + " days"}))
+```
+[Fastest to slowest. Excludes steps handled by Adyn, the lab or providers. Medians are estimated from binned durations.]{.desc}
+:::
+
+::: {.card title="Share of customers completing each step over time"}
+```{ojs}
+info("51", header, S => {
+  const t = sums(S, "cumulative"), days = [0, 7, 14, 21, 28, 42, 56];
+  const series = [["Profile", A], ["Med bio", B], ["DNA returned", D], ["Blood returned", E], ["Care booked", P]]
+    .map(([n, c]) => [n, days.map(d => r1(ratio(t[n + "|" + d].done, t[n + "|" + d].paid))), c]);
+  return lineChart(series, days, {xLabel: "Days since payment (days)", yLabel: "Customers who completed step (%)", unit: "%", yDomain: [0, 100], title: x => `Day ${x}`});
+})
+```
+[Cumulative percent of paid customers, by days since payment.]{.desc}
+:::
+
+## Row
+
+::: {.card title="Bonus: what predicted fast movement?"}
+```{ojs}
+info("52", header, S => {
+  const t = sums(S, "predictors");
+  return table([["Reported active side effect", "Strongest signal for booking care"], ["Age 30–34 vs. under 24", "More engaged with hormone content"],
+    ["Gift purchase", "Delay before profile start"], ["Replacement kit issued", "Resets return clock"]].map(([p, note]) => {
+      const m = t[p], v = (m.events_with / m.days_with) / (m.events_without / m.days_without);
+      return {Predictor: p, "Effect on speed": `${v.toFixed(1)}x ${v >= 1 ? "faster" : "slower"}`, "Note (from mockup)": note};
+    }));
+})
+```
+[Unadjusted rate ratios (events per customer-day, with versus without the trait) for the selected dates. Not a time-to-event model.]{.desc}
+:::
+
+# Fulfillment & Sample Return
+
+## Row
+
+```{ojs}
+{
+  const both = shareOf(now, "samples_per_kit", ["0 samples", "1 sample", "2 samples"])[2];
+  const swap = sums(now, "kpi_rates").replacement_kit, back = medianOf(now, "kpi_days", "delivery_to_return");
+  const seen_ = sums(now, "viewed_by_exp"), rate = n => ratio(seen_[n].yes, seen_[n].total);
+  const gaps = ["Long delay", "Replacement", "Both"].map(n => rate("On time") - rate(n));
+  const sig = sums(now, "signals");
+  const best = d3.greatest(["Profile within 3 days", "Med history at intake", "PoR approval within 2 days", "Admin approval within 2 days"], n => oddsRatio(sig[n]));
+  return htl.html`<div class="top-block">${intro("Fulfillment & Sample Return")}${kpis([[show(both, "%"), "Returned both samples"], [show(ratio(swap.yes, swap.total), "%"), "Received a replacement kit"], [show(back, " days"), "Median delivery to return"], [pc(tot.viewed, tot.por_res), "Results viewed once approved"]])}${insight(now.empty ? "No data for this selection." : `Customers who got a replacement kit, waited over 14 days, or both are ${Math.round(d3.min(gaps))} to ${Math.round(d3.max(gaps))} points less likely to view results. "${best}" is the strongest early signal.`)}</div>`;
+}
+```
+
+## Row
+
+::: {.card title="Results viewed, by fulfillment experience"}
+```{ojs}
+info("54", header, S => {
+  const t = sums(S, "viewed_by_exp");
+  return vbar([["On time", A], ["Long delay", B], ["Replacement", D], ["Both", E]].map(([n, c]) => [n, r1(ratio(t[n].yes, t[n].total)), c]),
+    {xLabel: "Fulfillment experience", yLabel: "Customers who viewed results (%)", yDomain: [0, 100], name: "Viewed results", tip: v => v + "%"});
+})
+```
+[Percent with approved results who viewed them. Long delay means over 14 days from delivery to return.]{.desc}
+:::
+
+::: {.card title="Samples returned per delivered kit"}
+```{ojs}
+info("55", header, S => {
+  const names = ["0 samples", "1 sample", "2 samples"], v = shareOf(S, "samples_per_kit", names);
+  return vbar(names.map((n, i) => [n, r1(v[i]), [E, D, A][i]]), {xLabel: "Samples returned per kit (count)", yLabel: "Share of delivered kits (%)", name: "Share of delivered kits", tip: v => v + "%"});
+})
+```
+[Most customers return both the DNA and blood samples.]{.desc}
+:::
+
+::: {.card title="Typical path and journey types"}
+```{ojs}
+info("56", header, S => {
+  const stages = ["Paid to profile", "To approval", "To shipped", "To delivered", "To return", "To results"];
+  return grouped(stages, ["Fast", "Long waiters", "Replacement"].map(j => [j, stages.map(st => r1(medianOf(S, "path_days", j + "|" + st)))]),
+    {xLabel: "Fulfillment step", yLabel: "Time (days)", unit: " days"});
+})
+```
+[Median days per stage, for fast completers, long waiters and replacement loops.]{.desc}
+:::
+
+## Row
+
+::: {.card title="Completion rate by age"}
+```{ojs}
+info("57", header, S => vbar(S.ageIdx.map(a => { const m = sums(S, "completion_age", a).all; return [ages[a], r1(ratio(m.yes, m.total)), D]; }),
+  {xLabel: "Age group (years)", yLabel: "Completion rate (%)", yDomain: [50, 100], name: "Completed", tip: v => v + "%"}))
+```
+:::
+
+::: {.card title="Self-purchase vs. gift"}
+```{ojs}
+info("58", header, S => {
+  const t = sums(S, "purchase");
+  return vbar([["Self-purchase", A], ["Gift", D]].map(([n, c]) => [n, r1(ratio(t[n].yes, t[n].total)), c]),
+    {xLabel: "Purchase type", yLabel: "Completion rate (%)", yDomain: [50, 100], name: "Completed", tip: v => v + "%"});
+})
+```
+[Gift recipients complete less often, mostly because they stall after profile.]{.desc}
+:::
+
+::: {.card title="Early signals of viewing results"}
+```{ojs}
+info("59", header, S => {
+  const t = sums(S, "signals");
+  return hbar(["Profile within 3 days", "Med history at intake", "PoR approval within 2 days", "Admin approval within 2 days"].map(n => [n, r1(oddsRatio(t[n]))]),
+    {xLabel: "Odds ratio (no unit)", yLabel: "Early signal", name: "Odds ratio", tip: v => v.toFixed(1)});
+})
+```
+[Unadjusted odds ratios for paid customers eventually viewing a result. Values above 1 mean higher odds.]{.desc}
+:::
+
+## Row
+
+::: {.card title="Completion by state (top 6 by volume)"}
+```{ojs}
+info("60", header, S => {
+  const t = sums(S, "state");
+  return table(["CA", "TX", "NY", "FL", "NC", "WA"].map(st => ({State: st, Customers: Math.round(S.tot["st_" + st]), "Completion %": show(ratio(t[st].completed, t[st].total), "%"),
+    "Median return (days)": r1(medianOf(S, "state_days", st)), "Gift %": r1(ratio(t[st].gift, t[st].total))})),
+    {format: {"Gift %": v => v.toFixed(1), "Median return (days)": v => v.toFixed(1)}});
+})
+```
+[Median return days are estimated from binned durations.]{.desc}
+:::
+
+# Virtual Care
+
+## Row
+
+```{ojs}
+{
+  const all = sums(now, "satisfaction_all").all, rep = sums(now, "repeat_pred"), missed = sums(now, "not_completed");
+  const top = ["Rx issued", "Same provider (NPI)", "Prior score 4+", "Age 30–34 vs. <24"].sort((a, b) => oddsRatio(rep[b]) - oddsRatio(rep[a]));
+  const reason = d3.greatest(["Patient no-show", "Cancelled", "Rescheduled, unresolved", "Provider no-show"], n => missed[n].n);
+  return htl.html`<div class="top-block">${intro("Virtual Care")}${kpis([[pc(tot.vc_booked, tot.viewed), "Viewed report, booked a visit"], [pc(tot.vc_done, tot.viewed), "Viewed report, completed a visit"],
+    [pc(tot.vc_booked - tot.vc_done, tot.viewed), "Booked but did not complete"], [show(all.score_sum / all.scores, " / 5"), "Average satisfaction score"]])}${insight(now.empty ? "No data for this selection." : `The strongest links with a repeat visit are "${top[0]}" and "${top[1]}". The most common reason a visit is missed: "${reason}".`)}</div>`;
+}
+```
+
+## Row
+
+::: {.card title="Report viewed to booked to completed"}
+```{ojs}
+info("62", header, S => vbar([["Viewed report", 100, P], ["Booked a visit", r1(ratio(S.tot.vc_booked, S.tot.viewed)), D], ["Completed a visit", r1(ratio(S.tot.vc_done, S.tot.viewed)), A]],
+  {xLabel: "Report-to-visit step", yLabel: "Share of report viewers (%)", yDomain: [0, 100], name: "Share of report viewers", tip: v => v + "%"}))
+```
+[Percent of customers who viewed a report. The largest loss happens before booking.]{.desc}
+:::
+
+::: {.card title="Completed visits per customer, by visit type"}
+```{ojs}
+info("63", header, S => grouped(VT, visitSeries(S), {stacked: true, xLabel: "Visit type", yLabel: "Share of customers (%)", yDomain: [0, 100], unit: "%"}))
+```
+[Each bar sums to 100% of customers.]{.desc}
+:::
+
+## Row
+
+::: {.card title="Booked but not completed, by appointment status"}
+```{ojs}
+info("64", header, S => {
+  const t = sums(S, "not_completed");
+  return hbar(["Patient no-show", "Cancelled", "Rescheduled, unresolved", "Provider no-show"].map(n => [n, r1(ratio(t[n].n, t[n].viewers)), E]),
+    {xLabel: "Share of report viewers (%)", yLabel: "Appointment status", name: "Share of report viewers", tip: v => v + "%"});
+})
+```
+[Percent of customers who viewed a report. Provider no-shows are rare but need follow-up.]{.desc}
+:::
+
+::: {.card title="What predicts another visit?"}
+```{ojs}
+info("65", header, S => {
+  const t = sums(S, "repeat_pred");
+  return hbar(["Rx issued", "Same provider (NPI)", "Prior score 4+", "Age 30–34 vs. <24"].map(n => [n, r1(oddsRatio(t[n]))]),
+    {xLabel: "Odds ratio (no unit)", yLabel: "Predictor", name: "Odds ratio", tip: v => v.toFixed(1)});
+})
+```
+[Unadjusted odds ratios (not a logistic regression). Values above 1 mean higher odds of another visit.]{.desc}
+:::
+
+## Row
+
+::: {.card title="Satisfaction score coverage"}
+```{ojs}
+info("66", header, S => {
+  const t = sums(S, "satisfaction");
+  return table(["Initial consult", "Follow-up", "Rx renewal", "Lab review"].map(v => { const m = t[v];
+    return {"Visit type": v, Completed: Math.round(m.total), "Score recorded %": show(ratio(m.recorded, m.total), "%"), "Expected blank %": show(ratio(m.expected_blank, m.total), "%"),
+      "Unclear blank %": show(ratio(m.unclear_blank, m.total), "%"), "Avg score": show(m.score_sum / m.recorded)}; }));
+})
+```
+[Expected blanks are visit types that do not request a score. Unclear blanks need a data owner to confirm their meaning.]{.desc}
+:::
+
+# Hormone & DNA
+
+## Row
+
+```{ojs}
+{
+  const dna = shareOf(now, "dna_quality", ["Valid", "Low yield", "Failed"])[0], e2 = sums(now, "biomarker_range").Estradiol;
+  const typical = (name, bc) => d3.mean(now.ageIdx, a => medianOf(now, name, bc, a));
+  const times = typical("shbg", "Estrogen + progestin") / typical("shbg", "No birth control");
+  const none = typical("estradiol", "No birth control"), combo = typical("estradiol", "Estrogen + progestin"), mini = typical("estradiol", "Progestin-only");
+  return htl.html`<div class="top-block">${intro("Hormone & DNA")}${kpis([[f(tot.dna_valid), "Customers with a valid DNA sample"], [f(tot.blood_valid), "Customers with a valid blood sample"], [show(dna, "%"), "DNA sample pass rate"], [show(ratio(e2.out, e2.total), "%"), "Estradiol out of range"]])}${insight(now.empty ? "No data for this selection." : `With estrogen and progestin, SHBG is ${times.toFixed(1)}x the level without birth control, and estradiol is ${Math.round(100 * (1 - combo / none))}% lower. Progestin-only estradiol is ${Math.abs(mini - none) < Math.abs(combo - none) ? "closer to" : "no closer to"} the level without birth control.`)}</div>`;
+}
+```
+
+## Row
+
+::: {.card title="Estradiol (pg/mL) by age and birth control"}
+```{ojs}
+info("68", header, S => grouped(S.ageList, hormoneSeries(S, "estradiol"), {xLabel: "Age group (years)", yLabel: "Estradiol (pg/mL)", unit: " pg/mL"}))
+```
+[Median values for no birth control, estrogen and progestin, and progestin-only.]{.desc}
+:::
+
+::: {.card title="SHBG (nmol/L) by age and birth control"}
+```{ojs}
+info("69", header, S => grouped(S.ageList, hormoneSeries(S, "shbg"), {xLabel: "Age group (years)", yLabel: "SHBG (nmol/L)", unit: " nmol/L"}))
+```
+[SHBG reflects estrogen exposure, so it separates formulation types clearly.]{.desc}
+:::
+
+## Row
+
+::: {.card title="DNA sample quality"}
+```{ojs}
+info("70", header, S => {
+  const names = ["Valid", "Low yield", "Failed"], v = shareOf(S, "dna_quality", names);
+  return vbar(names.map((n, i) => [n, r1(v[i]), [A, D, E][i]]), {xLabel: "DNA sample result", yLabel: "Share of samples (%)", yDomain: [0, 100], name: "Share of samples", tip: v => v + "%"});
+})
+```
+:::
+
+::: {.card title="CYP2C19 metabolizer status"}
+```{ojs}
+info("71", header, S => {
+  const names = ["Poor", "Intermediate", "Normal", "Rapid", "Ultrarapid"], v = shareOf(S, "cyp2c19", names);
+  return vbar(names.map((n, i) => [n, r1(v[i]), [E, D, A, B, P][i]]), {xLabel: "CYP2C19 metabolizer status", yLabel: "Share of customers (%)", name: "Share of customers", tip: v => v + "%"});
+})
+```
+[A genetic trait that affects how some medications are processed.]{.desc}
+:::
+
+## Row
+
+::: {.card title="Biomarker summary"}
+```{ojs}
+info("72", header, S => {
+  const t = sums(S, "biomarker_range");
+  return table([["Estradiol", "pg/mL", "30–400"], ["SHBG", "nmol/L", "18–144"], ["FSH", "mIU/mL", "1.5–150"], ["LH", "mIU/mL", "1–95"]]
+    .map(([b, u, range_]) => ({Biomarker: b, Unit: u, Median: r1(medianOf(S, "biomarker_values", b)), "Reference range": range_, "Out of range %": r1(ratio(t[b].out, t[b].total))})));
+})
+```
+[Biomarker list is a placeholder until the available lab panel is confirmed.]{.desc}
+:::
+
+::: {.card title="Genetic variant summary"}
+```{ojs}
+info("73", header, S => {
+  const t = sums(S, "variants");
+  return table([["MTHFR", "C677T", "Folate metabolism"], ["COMT", "Val158Met", "Estrogen clearance"], ["F5", "Factor V Leiden", "Clot risk on estrogen"],
+    ["CYP2D6", "*4", "Drug metabolism"], ["VDR", "FokI", "Vitamin D response"]]
+    .map(([g, v, rel]) => ({Gene: g, Variant: v, Relevance: rel, "Carrier %": r1(ratio(t[g].carriers, t[g].total))})));
+})
+```
+:::

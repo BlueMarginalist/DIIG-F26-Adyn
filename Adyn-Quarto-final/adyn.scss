@@ -1,0 +1,205 @@
+/*-- scss:defaults --*/
+// Fonts: Fraunces (headings, big numbers) + Inter (text). Colours: Adyn Identity Manual palette (p.10)
+$web-font-path: "https://fonts.googleapis.com/css2?family=Fraunces:wght@300;400&family=Inter:wght@400;500;600&display=swap";
+$font-family-sans-serif: Inter, system-ui, sans-serif;
+$headings-font-family: Fraunces, Georgia, serif;
+$headings-font-weight: 300;
+
+$adyn-green: #0D3F32;   // hero
+$sage: #A2CBB3; $mahogany: #C7B5AA; $terracotta: #D9AB87; $iris: #A5BEC3; $mustard: #F0CE7C;   // accents
+$seafoam: #D6EEE1; $alabaster: #EBE2D9; $marine: #D7E1E4; $cream: #F6E8C6;                     // supporting
+$celery: #E8F4EA; $stone: #FAFAF9;                                                              // backgrounds
+
+$body-bg: $adyn-green;
+$body-color: #FFFFFF;
+$primary: $sage;
+$secondary: $seafoam;
+$link-color: $sage;
+$border-color: rgba($seafoam, .18);
+
+$navbar-bg: $adyn-green;
+$navbar-fg: $seafoam;
+$navbar-hl: #FFFFFF;
+
+$card-bg: rgba(#FFFFFF, .06);
+$card-cap-bg: transparent;
+$card-border-color: rgba($seafoam, .14);
+$card-color: #FFFFFF;
+
+/*-- scss:rules --*/
+:root {
+  --green: #0D3F32; --sage: #A2CBB3; --mahogany: #C7B5AA; --terracotta: #D9AB87; --iris: #A5BEC3; --mustard: #F0CE7C;
+  --seafoam: #D6EEE1; --alabaster: #EBE2D9; --marine: #D7E1E4; --cream: #F6E8C6; --celery: #E8F4EA; --stone: #FAFAF9;
+  --mute: rgba(214, 238, 225, .75);   /* Seafoam, softened */
+  --panel: rgba(255, 255, 255, .06); --panel2: rgba(255, 255, 255, .10); --line: rgba(214, 238, 225, .16);
+}
+body { font-size: 14px; font-family: Inter, system-ui, sans-serif; }
+
+/* Header (original mockup layout) on Adyn Green.
+   Row 1 = logo (Seafoam, per the manual's rule for dark backgrounds) + "Customer analytics", filters right.
+   Row 2 = page tabs with a Sage underline. */
+#quarto-dashboard-header .navbar, #quarto-dashboard-header .navbar.slim { height: auto !important; min-height: 0 !important; max-height: none !important; }
+#quarto-dashboard-header .navbar { background: var(--green) !important; padding: 0; border-bottom: 1px solid var(--line); box-shadow: none; }
+#quarto-dashboard-header .navbar-container { flex-wrap: wrap; align-items: flex-end; padding: 0 30px !important; }
+#quarto-dashboard-header .navbar-brand-container { flex: 1 0 100%; display: flex; align-items: flex-end; gap: 14px; padding: 22px 0 10px !important; margin: 0; }
+#quarto-dashboard-header .navbar-brand-container > a { display: inline-flex; }
+#quarto-dashboard-header .navbar-brand-container > a + a { display: none !important; }
+#quarto-dashboard-header .navbar-logo { display: inline-block !important; height: 40px !important; max-height: none !important; width: auto; padding: 0; margin: 0; }
+#quarto-dashboard-header .navbar-title { margin: 0 0 3px; }
+#quarto-dashboard-header .navbar-title-text a { font: 400 13px Inter, system-ui, sans-serif; color: var(--sage) !important; }
+#quarto-dashboard-header #dashboard-collapse { flex: 1 0 100%; }
+#quarto-dashboard-header .navbar-nav { gap: 4px; }
+#quarto-dashboard-header .nav-link { font: 500 14px Inter, system-ui, sans-serif; color: rgba(214, 238, 225, .7) !important; padding: 12px 16px !important; background: transparent !important; border-radius: 0; }
+#quarto-dashboard-header .nav-link:hover { color: var(--seafoam) !important; }
+#quarto-dashboard-header .nav-link.active { color: #FFFFFF !important; box-shadow: inset 0 -3px 0 var(--sage); }
+#quarto-dashboard-header .navbar-toggler { margin-bottom: 10px; }
+
+/* Global filters in the header's top-right corner */
+body { position: relative; }
+.dashboard-toolbar-container > .toolbar {
+  position: absolute; top: 24px; right: 30px; z-index: 1040;
+  background: transparent !important; border: 0 !important; padding: 0; margin: 0;
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 0; max-width: 70vw;
+}
+.dashboard-toolbar-container > .toolbar > * { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }
+.toolbar .code-copy-button { display: none !important; }
+.dashboard-toolbar-container > .toolbar > .cell-output-display:has(form) { margin-left: 10px !important; }
+.dashboard-toolbar-container > .toolbar > .cell-output-display:has(.period-note) { flex-basis: 100% !important; width: 100% !important; text-align: right; }
+.dashboard-toolbar-container > .toolbar > .cell-output-display:has(.period-note) > div,
+.dashboard-toolbar-container > .toolbar > .cell-output-display:has(.period-note) .observablehq { display: block !important; width: 100% !important; text-align: right; }
+.toolbar form { margin: 0; width: auto !important; display: flex; align-items: center; gap: 6px; }
+.toolbar form > label { width: auto !important; margin: 0; color: var(--sage); font-size: 13px; }
+.toolbar form select, .toolbar form input { width: auto !important; background: var(--green) !important; color: var(--seafoam) !important; border: 1px solid var(--sage) !important; border-radius: 6px; padding: 6px 10px; font: 14px Inter, system-ui, sans-serif; color-scheme: dark; }
+.toolbar .cell-output-display, .toolbar .cell { margin: 0 !important; padding: 0 !important; }
+.period-note { color: var(--sage); font-size: 12px; }
+.period-note b { color: var(--seafoam); font-weight: 500; }
+@media (max-width: 767px) {
+  .dashboard-toolbar-container > .toolbar { position: static; max-width: none; padding: 10px 16px; background: var(--green) !important; }
+}
+
+/* Dark page in Adyn Green; cards are a light white wash over it */
+body, .quarto-dashboard-content, .dashboard-page { background: var(--green) !important; color: #FFFFFF; }
+.card { border-radius: 10px; border: 1px solid var(--line); box-shadow: none; background: var(--panel); color: #FFFFFF; }
+.card-header { font: 600 15px Inter, system-ui, sans-serif; color: #FFFFFF; border-bottom: 0; background: transparent; }
+.desc { color: var(--mute); font-size: 12.5px; margin: 8px 0 0; display: block; }
+
+/* Page intro, hero, KPIs, insight */
+.card:has(.top-block) { background: transparent; border: 0 !important; box-shadow: none; }
+.card:has(.top-block) .card-body { padding: 0; overflow: visible; }
+.top-block { display: grid; gap: 14px; }
+.intro h2 { font: 300 34px Fraunces, Georgia, serif; color: #FFFFFF; margin: 0; border-color: var(--line) !important; }
+.hero { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; background: var(--panel); border: 1px solid var(--sage); color: #FFFFFF; border-radius: 10px; padding: 20px 24px; }
+.hero b { font: 300 56px/1 Fraunces, Georgia, serif; color: var(--sage); }
+.hero span { flex: 1; min-width: 240px; font-size: 15px; }
+.hero strong { color: #FFFFFF; }
+.hero i { font-style: normal; color: var(--sage); font-weight: 500; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
+.kpi b { display: block; font: 300 30px Fraunces, Georgia, serif; color: #FFFFFF; }
+.kpi span { color: var(--mute); font-size: 13px; }
+.ins { border-left: 3px solid var(--mustard); background: var(--panel2); color: #FFFFFF; padding: 12px 16px; border-radius: 0 8px 8px 0; }
+.ins b { color: var(--mustard); font-weight: 600; }
+@media (max-width: 900px) { .kpis { grid-template-columns: 1fr 1fr; } }
+
+/* Funnel: Sage bars on Celery tracks; highlighted drop in Terracotta */
+.funnel h4 { margin: 16px 0 6px; font: 600 11px Inter, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.funnel h4:first-child { margin-top: 0; }
+.fr { display: grid; grid-template-columns: minmax(120px, 210px) 1fr 130px; align-items: center; gap: 10px; font-size: 13px; margin-bottom: 6px; }
+.fb { height: 16px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
+.fb div { height: 100%; background: var(--sage); border-radius: 4px; }
+.fr em { font-style: normal; text-align: right; color: var(--mute); font-size: 12px; }
+.fr.hl span { color: var(--terracotta); font-weight: 600; }
+.fr.hl .fb div { background: var(--terracotta); }
+
+/* Observable Plot + Inputs.table */
+.card svg[class^="plot"] { max-width: 100%; height: auto; background: transparent; }  /* drawn at the card's real width: no scaling */
+.card form[class^="oi-"] table, .card form[class^="oi-"] thead th { background: transparent !important; color: #FFFFFF; }
+.card form[class^="oi-"] thead th { background: #1A4A3E !important; }
+.card form[class^="oi-"] thead th { color: var(--mute); font-weight: 600; }
+.card form[class^="oi-"] td, .card form[class^="oi-"] th { border-color: var(--line) !important; }
+.card form[class^="oi-"] tr:hover td { background: var(--panel) !important; }
+.card form[class^="oi-"] { max-height: none !important; }
+
+/* Rows size to their content (like the original mockup): no fixed heights, so no card ever
+   needs an inner scrollbar. Cards in the same row still stretch to match the tallest one. */
+.dashboard-page > .bslib-grid { grid-template-rows: none !important; grid-auto-rows: auto !important; height: auto !important; }
+.dashboard-page > .bslib-grid > .bslib-grid { grid-auto-rows: auto !important; grid-template-rows: none !important; }
+.dashboard-page .card:not([data-full-screen="true"]), .dashboard-page .card:not([data-full-screen="true"]) .card-body { height: auto !important; max-height: none !important; overflow: visible !important; }
+.dashboard-page .card-body { flex: 1 1 auto; justify-content: flex-start !important; }
+.card svg[class^="plot"] { display: block; margin: 0 auto; }
+
+/* Charts: one type size (Inter 12px) for axes, legends and tooltips, matching the original mockup */
+.chart-wrap { position: relative; width: 100%; min-width: 0; }
+.chart-wrap figure { margin: 0 !important; }
+.chart-wrap [class*="-swatches"] { font: 12px Inter, system-ui, sans-serif !important; color: var(--mute) !important; margin: 0 0 4px !important; }
+.chart-wrap [class*="-swatches-wrap"] { justify-content: center; min-height: 26px !important; }
+.chart-wrap [class$="-swatch"] { margin: 0 7px !important; }
+.chart-wrap [class$="-swatch"] > svg { margin-right: 6px !important; }
+
+/* Tooltip in the style of the original (Chart.js) mockup: dark box, bold title, colour key + value */
+.chart-tip {
+  position: absolute; z-index: 30; display: none; pointer-events: none; white-space: nowrap;
+  background: rgba(0, 0, 0, .8); color: #FFFFFF; border-radius: 6px; padding: 6px 8px;
+  font: 12px/1.45 Inter, system-ui, sans-serif;
+}
+.chart-tip .tt { font-weight: 700; margin-bottom: 4px; }
+.chart-tip .tr { display: flex; align-items: center; gap: 6px; }
+.chart-tip .tr i { flex: none; width: 12px; height: 12px; border: 1px solid #FFFFFF; }
+.chart-tip::before { content: ""; position: absolute; top: var(--caret, 50%); transform: translateY(-50%); border: 5px solid transparent; }
+.chart-tip[data-side="left"]::before { right: 100%; border-right-color: rgba(0, 0, 0, .8); }
+.chart-tip[data-side="right"]::before { left: 100%; border-left-color: rgba(0, 0, 0, .8); }
+
+/* Tables in Inter too (Observable Inputs defaults to the system font) */
+.card form[class^="oi-"], .card form[class^="oi-"] table { font: 13px/1.4 Inter, system-ui, sans-serif !important; }
+.card form[class^="oi-"] thead th { font-weight: 500 !important; }
+
+/* Quarto keeps an (invisible) source-code/copy-button wrapper for each echo:false cell; in cards it
+   stretched and pushed charts down. Charts now sit directly under the card title, as in the mockup. */
+.card .code-copy-outer-scaffold { display: none !important; }
+
+/* Expanded card: solid background so the plot is readable over the page behind it */
+.bslib-card[data-full-screen="true"]{background-color:#2a483e !important;box-shadow:0 18px 60px rgba(0,0,0,.55) !important;overflow:auto}
+#bslib-full-screen-overlay{background-color:rgba(4,24,18,.96) !important;backdrop-filter:blur(3px);animation:none !important;opacity:1 !important}
+#bslib-full-screen-overlay .bslib-full-screen-exit{color:#fff !important;font-weight:600;opacity:1 !important}
+body.bslib-has-full-screen #quarto-dashboard-header{visibility:hidden}
+.line-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 6px;font:12px Inter,system-ui,sans-serif;color:#fff}
+.line-legend span{display:inline-flex;align-items:center;gap:6px}
+.funnel .funnel-axis{font-size:11px;color:var(--mute)}
+.funnel .funnel-axis div,.funnel .funnel-axis em{font-style:normal;background:none;height:auto}
+
+/* Per-card data status and "SQL & code" panel */
+.card-info{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 8px;margin:0 0 8px;font:12px/1.4 Inter,system-ui,sans-serif;white-space:normal}
+.card-info .badge-status{border:1px solid rgba(214,238,225,.35);border-radius:999px;padding:1px 9px;color:#fff;font-weight:500}
+.card-info .badge-status.live{border-color:#A2CBB3}
+.card-info .badge-status.partial{border-color:#F0CE7C;border-style:dashed}
+.card-info .badge-status.static{border-color:#D9AB87;border-style:dotted}
+.card-info details{flex:0 0 auto}
+.card-info summary{cursor:pointer;color:#D6EEE1;text-decoration:underline;list-style:none;padding:1px 0}
+.card-info .panel-body{position:absolute;top:100%;left:0;right:0;z-index:30;box-shadow:0 14px 40px rgba(0,0,0,.55);margin-top:4px;padding:10px 12px;background:#0f332a;border:1px solid rgba(214,238,225,.3);border-radius:8px;max-height:340px;overflow:auto;color:#fff}
+.card-info .panel-body p{margin:0 0 8px}
+.card-info .panel-body a{color:#A2CBB3}
+.card-info .panel-body pre{background:#07211a;color:#eaf5ee;border-radius:6px;padding:8px 10px;font-size:11px;max-height:200px;overflow:auto;white-space:pre}
+.card-info .panel-body code{background:#07211a;color:#F6E8C6;padding:1px 6px;border-radius:4px}
+/* let the floating SQL panel extend past its card instead of being clipped */
+.card .cell-output-display:has(.card-info){overflow:visible !important}
+.card:has(.card-info details[open]){z-index:20;overflow:visible !important}
+.card:has(.card-info details[open]) .card-body{overflow:visible !important}
+.card .card-body:has(.card-info details[open]){z-index:30 !important}
+
+/* Per-card date picker */
+.card-info .card-date{display:inline-flex;align-items:center;gap:5px;margin:0;color:#A2CBB3;font-weight:500}
+.card-info select,.card-info input[type=date]{background:#0D3F32;color:#D6EEE1;border:1px solid rgba(214,238,225,.4);border-radius:6px;padding:2px 6px;font:12px Inter,system-ui,sans-serif;color-scheme:dark}
+.card-info.own-dates select,.card-info.own-dates input[type=date]{border-color:#F0CE7C;color:#fff}
+.card-info .card-custom{display:inline-flex;align-items:center;gap:5px}
+.card-info .card-reset{background:transparent;color:#F0CE7C;border:1px solid #F0CE7C;border-radius:6px;padding:1px 8px;font:12px Inter,system-ui,sans-serif;cursor:pointer}
+.card-info .card-range{flex:1 0 100%;color:#F0CE7C}
+.card-info .card-range:empty{display:none}
+.no-data{color:var(--mute);padding:28px 0;text-align:center;margin:0}
+
+/* Tables fill the width of their card (Observable's "auto" layout only takes as much as the text needs) */
+.card .card-body form[class^="oi-"] { width: 100% !important; max-width: none !important; margin: 0 !important; }
+.card .card-body form[class^="oi-"] table { width: 100% !important; max-width: none !important; margin: 0 !important; }
+/* the empty first column (row selection is switched off) should not take a share of the width */
+.card .card-body form[class^="oi-"] tr > :first-child:empty { width: 1px !important; padding: 0 !important; }
+/* in narrow cards, wrap text instead of scrolling sideways */
+.card .card-body form[class^="oi-"] td, .card .card-body form[class^="oi-"] th { white-space: normal !important; overflow-wrap: break-word; }
