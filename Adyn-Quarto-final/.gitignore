@@ -3,3 +3,4 @@ __pycache__/
 .quarto/
 _quarto_internal_scss_error.scss
 .env
+_data/

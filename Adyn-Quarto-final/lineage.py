@@ -1,12 +1,11 @@
 """Build the "SQL and code" information shown on each dashboard card.
 
-For every back-end chart listed in chart_meta.json this finds, from the code itself:
+For every back-end chart the page draws (live_data.CHARTS) this finds, from the code itself:
   * the SQL files the chart reads (by running it once on demo data and recording each source fetched), and
   * the GitHub link to the Python method that produces it.
 
-It looks for the repository (the folder containing adyn_dash/) in ADYN_REPO, next to this folder, or in
-../Adyn-Dashboard. When found, the result is also saved to lineage.json. When not found, that saved copy
-is used, so the dashboard still renders on a computer without the repository.
+The repository is the back-end checkout found by live_data.backend_repo(). The result is also saved to
+lineage.json, which is used when the repository is not found.
 """
 from __future__ import annotations
 
@@ -22,14 +21,6 @@ SNAPSHOT = HERE / "lineage.json"
 GITHUB = "https://github.com/BlueMarginalist/DIIG-F26-Adyn"
 
 
-def find_repo() -> Path | None:
-    candidates = [os.environ.get("ADYN_REPO"), HERE.parent, HERE.parent / "Adyn-Dashboard"]
-    for c in candidates:
-        if c and (Path(c) / "adyn_dash" / "adyn_dash").is_dir():
-            return Path(c).resolve()
-    return None
-
-
 def _git(repo: Path, *args: str) -> str:
     try:
         return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
@@ -38,7 +29,7 @@ def _git(repo: Path, *args: str) -> str:
         return ""
 
 
-def _from_repo(repo: Path, meta: dict) -> dict:
+def _from_repo(repo: Path, chart_ids) -> dict:
     sys.path.insert(0, str(repo / "adyn_dash"))
     from adyn_dash import Config, DataStore, DemoBackend
     from adyn_dash.modules import ALL_MODULES
@@ -76,19 +67,21 @@ def _from_repo(repo: Path, meta: dict) -> dict:
                 "code_url": f"{GITHUB}/blob/{ref}/{path}#L{start}-L{start + len(lines) - 1}",
                 "queries": queries}
 
-    return {card: [describe(c) for c in entry["backend"]] for card, entry in meta.items()}
+    return {c: describe(c) for c in chart_ids}
 
 
-def build_lineage() -> dict:
-    meta = {k: v for k, v in json.loads((HERE / "chart_meta.json").read_text(encoding="utf-8")).items()
-            if not k.startswith("_")}
-    repo = find_repo()
+def build_lineage(chart_ids) -> dict:
+    from live_data import backend_repo
+    try:
+        repo = backend_repo()
+    except FileNotFoundError:
+        repo = None
     if repo is not None:
-        charts = _from_repo(repo, meta)
+        charts = _from_repo(repo, chart_ids)
         SNAPSHOT.write_text(json.dumps(charts, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
     elif SNAPSHOT.exists():
         print("lineage: repository not found, using the saved lineage.json")
         charts = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     else:
-        raise FileNotFoundError("Set ADYN_REPO to the repository folder, or restore lineage.json")
-    return {card: {**entry, "charts": charts[card]} for card, entry in meta.items()}
+        raise FileNotFoundError("Set ADYN_REPO to the back-end folder, or restore lineage.json")
+    return charts
