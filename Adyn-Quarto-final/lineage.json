@@ -164,7 +164,7 @@
  "biomarkers.hormone_by_age_bc": {
   "id": "biomarkers.hormone_by_age_bc",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L178-L184",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L179-L185",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/customer_dob.sql",
@@ -434,7 +434,7 @@
  "biomarkers.hormones_out_of_range": {
   "id": "biomarkers.hormones_out_of_range",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L117-L123",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L118-L124",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
@@ -443,10 +443,54 @@
    }
   ]
  },
+ "biomarkers.hormone_baseline_ranges": {
+  "id": "biomarkers.hormone_baseline_ranges",
+  "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L187-L196",
+  "queries": [
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/customer_dob.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/customer_dob.sql",
+    "sql": "-- Shihyun Kim. Date of birth per patient, for age at each hormone test (11/8 feedback).\nselect id as customer_id, date_of_birth\nfrom customers\nwhere date_of_birth is not null"
+   },
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect hv.customer_id, hv.sample_id, h.name as hormone,\n       hv.hormone_value::float as value, hv.ref_low::float as ref_low,\n       hv.ref_high::float as ref_high, hv.created_date\nfrom hormonevalues hv join hormones h on h.id = hv.hormone_id"
+   },
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/medical_history.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/medical_history.sql",
+    "sql": "-- Shihyun Kim. BMI and self-reported ancestry from the medical history form, for Q41 (and later Q42/Q43).\n-- PLACEHOLDER FIELD NAMES: 'bmi' and 'ancestry' are guesses. Confirm the real keys with\n--   select distinct jsonb_object_keys(medical_history_form::jsonb) from medicalhistory;\n-- and change only the two keys below. With wrong keys both columns come back empty and the chart shows no data.\nselect distinct on (customer_id) customer_id,\n  case when (medical_history_form::jsonb ->> 'bmi') ~ '^[0-9]+(\\.[0-9]+)?$'\n       then (medical_history_form::jsonb ->> 'bmi')::float end as bmi,\n  nullif(trim(medical_history_form::jsonb ->> 'ancestry'), '') as ancestry\nfrom medicalhistory\nwhere medical_history_form is not null\norder by customer_id, completed_date desc nulls last, created_date desc"
+   },
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect customer_id, sku, date_order_placed\nfrom rxorders\nwhere sku like 'AD-BC-%' and sku not in ('AD-BC-EXTERNAL', 'AD-BC-FREE0000')"
+   }
+  ]
+ },
+ "biomarkers.switching_by_hormone_range": {
+  "id": "biomarkers.switching_by_hormone_range",
+  "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L198-L204",
+  "queries": [
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect hv.customer_id, hv.sample_id, h.name as hormone,\n       hv.hormone_value::float as value, hv.ref_low::float as ref_low,\n       hv.ref_high::float as ref_high, hv.created_date\nfrom hormonevalues hv join hormones h on h.id = hv.hormone_id"
+   },
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect customer_id, sku, date_order_placed\nfrom rxorders\nwhere sku like 'AD-BC-%' and sku not in ('AD-BC-EXTERNAL', 'AD-BC-FREE0000')"
+   }
+  ]
+ },
  "biomarkers.dna_depression_distribution": {
   "id": "biomarkers.dna_depression_distribution",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L207-L212",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L227-L232",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
@@ -458,7 +502,7 @@
  "biomarkers.dna_mood_concern_by_risk": {
   "id": "biomarkers.dna_mood_concern_by_risk",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L214-L222",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L234-L242",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
@@ -475,7 +519,7 @@
  "biomarkers.dna_switching_by_genetics": {
   "id": "biomarkers.dna_switching_by_genetics",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L224-L234",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L244-L254",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
@@ -492,7 +536,7 @@
  "biomarkers.dna_carrier_prevalence": {
   "id": "biomarkers.dna_carrier_prevalence",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L236-L240",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L256-L260",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
@@ -504,7 +548,7 @@
  "biomarkers.dna_carriers_family_clots": {
   "id": "biomarkers.dna_carriers_family_clots",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L242-L251",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L262-L271",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
@@ -521,7 +565,7 @@
  "biomarkers.clot_carriers_by_type": {
   "id": "biomarkers.clot_carriers_by_type",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L200-L204",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L220-L224",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
@@ -543,7 +587,7 @@
  "biomarkers.switching": {
   "id": "biomarkers.switching",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L110-L114",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L111-L115",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
@@ -555,7 +599,7 @@
  "biomarkers.products": {
   "id": "biomarkers.products",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L105-L108",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L106-L109",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
@@ -603,7 +647,7 @@
  "biomarkers.side_effects_by_type": {
   "id": "biomarkers.side_effects_by_type",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L259-L262",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L279-L282",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/medbio_answers.sql",
@@ -620,7 +664,7 @@
  "biomarkers.bc_goals_by_type": {
   "id": "biomarkers.bc_goals_by_type",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L254-L257",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L274-L277",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/medbio_answers.sql",
