@@ -547,7 +547,7 @@ wilson = (k, n) => {
 // Dot (middle value) with a range bar (low to high) per category, one colour and offset per series.
 // rows: [{c, s, mid, lo, hi, n}]; categories run along x, or along y with horizontal: true.
 // With trend: true each series' dots are joined by a line (trend across ordered categories).
-dotRange = (rows, {cats, series = [null], horizontal = false, trend = false, catLabel, valLabel, unit = "", valDomain, height = 260, midName = "Median", rangeName = "25th–75th percentile"} = {}) => {
+dotRange = (rows, {cats, series = [null], horizontal = false, trend = false, catLabel, valLabel, unit = "", valDomain, height = 260, midName = "Median", rangeName = "25th–75th percentile", bands = [], bandName = "Reference range"} = {}) => {
   rows = rows.map(r => ({...r, s: r.s ?? null}));
   if (rows.every(r => r.mid == null)) return allHidden();
   const colours = new Map(series.map((s, i) => [s, pal[i % 5]]));
@@ -555,7 +555,8 @@ dotRange = (rows, {cats, series = [null], horizontal = false, trend = false, cat
   const off = (s) => (series.indexOf(s) - (series.length - 1) / 2) * 12;
   const legend = series.length > 1 ? (() => {
     const el = document.createElement("div"); el.className = "line-legend";
-    el.innerHTML = series.map((s, i) => `<span><svg width="18" height="14"><circle cx="9" cy="7" r="5" fill="${pal[i % 5]}"/></svg>${esc(s)}</span>`).join("");
+    el.innerHTML = series.map((s, i) => `<span><svg width="18" height="14"><circle cx="9" cy="7" r="5" fill="${pal[i % 5]}"/></svg>${esc(s)}</span>`).join("")
+      + (bands.some(b => b.lo != null) ? `<span><svg width="18" height="14"><rect x="2" y="1" width="14" height="12" fill="#D6EEE1" fill-opacity="0.18"/></svg>${esc(bandName)}</span>` : "");
     return el; })() : null;
   const data = rows.filter(r => r.mid != null);
   const plot = chart((w, h) => {
@@ -566,6 +567,11 @@ dotRange = (rows, {cats, series = [null], horizontal = false, trend = false, cat
       ...(horizontal ? {labelOffset: ml - 4} : {labelOffset: two ? 52 : 38, tickFormat: fmt})};
     const valAxis = {label: valLabel, labelAnchor: "center", labelArrow: "none", grid: true, domain: valDomain, nice: !valDomain, ...(horizontal ? {} : {labelOffset: 46})};
     const marks = [];
+    // Shaded bands (one per category) drawn behind the dots, e.g. the lab reference range for an age band
+    const bandRows = bands.filter(b => b.lo != null && b.hi != null);
+    if (bandRows.length) marks.push(horizontal
+      ? Plot.ruleY(bandRows, {y: "c", x1: "lo", x2: "hi", stroke: "#D6EEE1", strokeOpacity: 0.12, strokeWidth: Math.max(10, step * 0.7)})
+      : Plot.ruleX(bandRows, {x: "c", y1: "lo", y2: "hi", stroke: "#D6EEE1", strokeOpacity: 0.12, strokeWidth: Math.max(10, step * 0.7)}));
     for (const s of series) {
       const d = data.filter(r => r.s === s), c = colours.get(s), o = off(s), sym = symbols[series.indexOf(s) % 5];
       if (horizontal) {
@@ -596,6 +602,11 @@ AGE_LABELS = ["18-24", "25-29", "30-34", "35-39", "40+"]
 ```{ojs}
 //| echo: false
 BC_STATUSES = ["off birth control", "estrogen + progestin", "progestin only"]
+```
+
+```{ojs}
+//| echo: false
+HORMONE_UNITS = new Map([["AMH", "ng/mL"], ["SHBG", "nmol/L"], ["DHEA-S", "µg/dL"], ["E2", "pg/mL"], ["FSH", "mIU/mL"], ["LH", "mIU/mL"]])
 ```
 
 ```{ojs}
@@ -1015,6 +1026,35 @@ card("biomarkers.hormone_by_age_bc", rows => hormoneByAge(rows, hormonePick, `${
 [Dot: median per age band; bar: 25th–75th percentile; line: trend across ages, one per status. Denominator: patients with a hormone result in each group.]{.desc}
 :::
 
+::: {.card title="Hormone levels vs the age-specific reference range"}
+```{ojs}
+viewof basePick = {
+  const rows = R("biomarkers.hormone_baseline_ranges");
+  const groups = Array.from(new Set(rows.map(r => `${r.split}|${r.group}`)));
+  const label = k => { const [s, g] = k.split("|"); return s === "All patients" ? "All patients" : `${s === "BMI" ? "BMI" : s}: ${g}`; };
+  return Inputs.form({
+    h: Inputs.select(new Map([["Estradiol (E2)", "E2"], ["SHBG", "SHBG"], ["FSH", "FSH"], ["LH", "LH"], ["AMH", "AMH"], ["DHEA-S", "DHEA-S"]]), {label: "Hormone", value: "AMH"}),
+    g: Inputs.select(new Map((groups.length ? groups : ["All patients|All patients"]).map(k => [label(k), k])), {label: "Patients"})
+  }, {template: inputs => htl.html`<div class="form-row" style="display:flex;gap:16px;flex-wrap:wrap">${Object.values(inputs)}</div>`});
+}
+```
+
+```{ojs}
+card("biomarkers.hormone_baseline_ranges", rows => {
+  const [split, group] = basePick.g.split("|"), h = basePick.h;
+  const rs = rows.filter(r => r.hormone === h && r.split === split && r.group === group);
+  const series = ["off birth control", "on hormonal birth control"].filter(s => rs.some(r => r.bc === s));
+  if (!series.length) return allHidden();
+  const bands = AGE_LABELS.map(a => { const r = rs.find(r => r.age_band === a && r.ref_low != null); return {c: a, lo: r?.ref_low ?? null, hi: r?.ref_high ?? null}; });
+  return dotRange(rs.map(r => ({c: r.age_band, s: r.bc, mid: r.median, lo: r.q1, hi: r.q3, n: r.patients})),
+    {cats: AGE_LABELS, series, bands, catLabel: "Age at test (years)", valLabel: `${h} level (${HORMONE_UNITS.get(h)})`, bandName: "Lab reference range"});
+})
+```
+[Dot: median; bar: middle half of patients; shaded band: the lab reference range for that age (Hormone ranges tab). Estradiol, FSH and LH have no band because birth control affects them. Denominator: patients with a hormone result in each group.]{.desc}
+:::
+
+## Row
+
 ::: {.card title="Hormone results outside the reference range"}
 ```{ojs}
 card("biomarkers.hormones_out_of_range", rows => {
@@ -1024,6 +1064,17 @@ card("biomarkers.hormones_out_of_range", rows => {
 })
 ```
 [Denominator: hormone results. Each result is compared with its own lab reference range.]{.desc}
+:::
+
+::: {.card title="Prescription switching, by hormone range status"}
+```{ojs}
+card("biomarkers.switching_by_hormone_range", rows => {
+  const hs = ["AMH", "DHEA-S", "E2", "FSH", "LH", "SHBG"].filter(h => rows.some(r => r.hormone === h));
+  return dotRange(rows.map(r => ({c: r.hormone, s: r.group, mid: pct(r.share), lo: pct(r.lo), hi: pct(r.hi), n: r.customers})),
+    {cats: hs, series: ["In range", "Out of range"], catLabel: "Hormone", valLabel: "% who switched prescriptions", unit: "%", midName: "Share", rangeName: "95% CI"});
+})
+```
+[Share of patients with two or more different prescriptions, for patients with any result outside the lab reference range vs all results inside it. Denominator: patients with a hormone result and at least one prescription.]{.desc}
 :::
 
 # DNA

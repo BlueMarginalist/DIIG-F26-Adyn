@@ -133,3 +133,9 @@ still apply.
 - First vs. last prescribed method: Adyn's Rx denominator (at least one completed visit) is not applied in this
   code.
 - Chart numbers were removed from card titles; the numbering in section 1 stays as the internal register.
+- Hormones, Q41 (split by BMI and self-reported ancestry): `sources/biomarkers/medical_history.sql` reads the
+  keys `bmi` and `ancestry` from `medicalhistory.medical_history_form`. These names are placeholders. Confirm
+  them with `select distinct jsonb_object_keys(medical_history_form::jsonb) from medicalhistory;` and change only
+  those two keys. Until then the BMI and ancestry options show no data on live data (demo data has them).
+- Hormones, Q34: each age band's reference band uses the Hormone ranges tab's range for the middle age of the
+  band (21, 27, 32, 37, 42). Q33 uses each result's own lab range, like the out-of-range chart.

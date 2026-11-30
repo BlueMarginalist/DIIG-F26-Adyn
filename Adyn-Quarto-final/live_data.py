@@ -64,7 +64,8 @@ CHARTS = [
     "virtual_care.visit_spans", "virtual_care.overall_visit_span", "virtual_care.satisfaction",
     "virtual_care.monthly_visits",
     # Hormones and DNA
-    "biomarkers.hormones_out_of_range",
+    "biomarkers.hormones_out_of_range", "biomarkers.hormone_baseline_ranges",
+    "biomarkers.switching_by_hormone_range",
     "biomarkers.dna_depression_distribution", "biomarkers.dna_mood_concern_by_risk",
     "biomarkers.dna_switching_by_genetics", "biomarkers.dna_carrier_prevalence",
     "biomarkers.dna_carriers_family_clots", "biomarkers.clot_carriers_by_type",
