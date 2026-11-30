@@ -11,7 +11,7 @@ Numbers below are for demo data only; nothing here describes real results.
 The date filter is a fixed-period selector (all time, each calendar year, last full quarter). For charts that
 follow people, the period selects the start (first paid order, first visit, first report view, first order)
 and only events inside the period count. "All dates" charts cannot be filtered because their SQL aggregates
-the date away; each card says so.
+the date away; their "All dates" badge says so on hover.
 
 | # | Tab | Chart | Back-end chart | Question(s) | Date filter |
 |---|---|---|---|---|---|
@@ -45,7 +45,14 @@ the date away; each card says so.
 | 28 | Virtual Care | Completed visits per month (trend context) | virtual_care.monthly_visits | – | visits held in period |
 | 29 | Hormones | H1 Hormone level by age, on and off birth control | biomarkers.hormone_by_age_bc | 40 | hormone tests in period |
 | 30 | Hormones | H5 Hormone results outside the reference range | biomarkers.hormones_out_of_range | 33, 34 | results created in period |
+| 30a | Hormones | H2 + H4 Hormone levels vs the age-specific reference range, with BMI / ancestry option | biomarkers.hormone_baseline_ranges | 34, 41 | hormone tests in period |
+| 30b | Hormones | H6 Prescription switching, by hormone range status | biomarkers.switching_by_hormone_range | 33 | first hormone result in period |
 | 31 | DNA | D3 Clotting-variant carriers by first method | biomarkers.clot_carriers_by_type | 33, 43 (part) | all dates |
+| 31a | DNA | Genetic depression-risk scores | biomarkers.dna_depression_distribution | 42 (context) | all dates |
+| 31b | DNA | Wanting to avoid mood side effects, by depression risk | biomarkers.dna_mood_concern_by_risk | 42 (proxy) | all dates |
+| 31c | DNA | Prescription switching, by genetic risk | biomarkers.dna_switching_by_genetics | 33 | all dates |
+| 31d | DNA | Clotting-variant carriers (F5, F2) | biomarkers.dna_carrier_prevalence | 43 (context) | all dates |
+| 31e | DNA | Family history of clots, by carrier status | biomarkers.dna_carriers_family_clots | 43 (proxy) | all dates |
 | 32 | Rx | First vs. last prescribed method | biomarkers.switching | 20, 27, 30 | first order in period; orders inside it |
 | 33 | Rx | Patients per birth-control product | biomarkers.products | 20, 30 | as #32 |
 | 34 | Rx | Customers who ordered more than once | prescriptions.repeat_customers | 27 | as #32 |
@@ -76,12 +83,12 @@ earlier numbering.
 | 29 (High) | Satisfied vs dissatisfied patients; final drug vs diagnoses | Definitions-tab logic in code; medicalhistory diagnoses | Rx |
 | 30, 31 (High) | By hormone type incl. copper IUD | IUD SKUs are not in the product map | Rx (#32, #37, #38) |
 | 32 (Highest) | Patients with ≥1 completed visit: 0, 1, 2, 3+ prescriptions; 2+ coloured refill vs new | Visit-to-prescription linkage (prescription patient_id ↔ customer id mapping is unvalidated); refill flag | Rx, replacing #35 |
-| 33 (Medium) | H6: out of range → switching; also for depression risk and F5/F2 | Analysis; "satisfied" definition in code | Hormones |
-| 34 (Highest) | H2: age-specific reference ranges with on/off dots; H3: hormones before vs after a switch | Hormone ranges tab in code (age ranges, bc_affected); switch timing analysis; on/off source (see 3) | Hormones |
+| 33 (Medium) | Switching vs range status, depression risk and F5/F2, using the "satisfied" definition | Built as #30b and #31c with "switched" = 2+ different prescriptions; the Definitions-tab "satisfied" logic is not in code | Hormones, DNA |
+| 34 (Highest) | H3: hormones before vs after a switch | Switch timing analysis (H2 is built as #30a); on/off source (see 3) | Hormones |
 | 39 (High) | Reports generated → viewed → ordered (three-step bar) | Analysis joining reports and rxorders | Customer Journey |
-| 41 (Highest) | H4: H2/H3 by BMI and ancestry | medicalhistory SQL (BMI, ancestry) | Hormones |
-| 42 (High) | D1: depression score vs self-reported depression | medicalhistory SQL (depression history) | DNA, next to #31 |
-| 43 (High) | D2: F5/F2 carriers vs self-reported clots, by ancestry | medicalhistory SQL (clot history, ancestry) | DNA, next to #31 |
+| 41 (Highest) | H4: H2 by BMI and ancestry | Built in #30a with placeholder field names (`bmi`, `ancestry`); confirm the real keys (see 5) | Hormones |
+| 42 (High) | D1: depression score vs self-reported depression | medicalhistory SQL (depression history); #31b is a medical-bio proxy | DNA, next to #31b |
+| 43 (High) | D2: F5/F2 carriers vs self-reported clots, by ancestry | medicalhistory SQL (clot history, ancestry); #31e uses family history as a proxy | DNA, next to #31e |
 
 ## 3. Open decisions (left unresolved on purpose)
 
@@ -101,11 +108,11 @@ earlier numbering.
   an order or prescription, not patients with ≥1 completed visit (#32–#39).
 - **Undated milestones.** Profile completion, approvals, sample validity and med bio completion have no date
   in the sources, so in #1, #6 and #7 they count whenever recorded.
-- **H5 (#30)** still uses each result's lab reference range; age-specific ranges and the bc_affected flag
-  need the Hormone ranges tab in code.
+- **H5 (#30) and H6 (#30b)** use each result's own lab reference range. The age-specific ranges and the
+  bc_affected flag from the Hormone ranges tab are used in #30a only.
 - **Dropped as out of scope or replaced:** visit_frequency (replaced by V3), visit_gaps, report_waits,
   report_wait_by_type (unrated), transitions, video_to_async (Low), hormone_by_type, rx_by_hormone_third,
-  rx_by_depression_third (replaced by D1, not yet built), dna_sample_quality (Q35 Low).
+  rx_by_depression_third (replaced by #31b and #31c), dna_sample_quality (Q35 Low).
 - **Small groups.** Any count of people or events between 1 and 9 is hidden in the HTML. Medians in #4/#29
   come from groups of at least 3 patients (back-end rule) and groups under 10 are hidden on the page.
 
@@ -120,9 +127,8 @@ still apply.
 - Why kits were replaced: most free-text reasons in staging are placeholder text; lost / QNS / hemolyzed
   classes need structured reasons.
 - Hormones: birth control status comes from Adyn prescription orders; whether customer intake should define
-  on/off instead is still open. Hormone units are not yet confirmed. Out-of-range uses each result's own
-  reference range; age-specific ranges and the birth-control flag from the Hormone ranges tab are not in the
-  code yet.
+  on/off instead is still open. #29 labels its axis "lab units"; #30a uses the units from the Hormone ranges
+  tab. Out-of-range (#30) uses each result's own reference range.
 - Written prescriptions per patient: zero-prescription visit patients and refill vs new colouring (Q32) are
   not in the code yet.
 - DNA: Q42 (depression score vs self-reported depression) and Q43 (F5/F2 vs self-reported clots, by
