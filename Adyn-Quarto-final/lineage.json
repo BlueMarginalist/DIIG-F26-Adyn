@@ -164,7 +164,7 @@
  "biomarkers.hormone_by_age_bc": {
   "id": "biomarkers.hormone_by_age_bc",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L176-L182",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L178-L184",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/customer_dob.sql",
@@ -434,7 +434,7 @@
  "biomarkers.hormones_out_of_range": {
   "id": "biomarkers.hormones_out_of_range",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L115-L121",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L117-L123",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/hormones_raw.sql",
@@ -443,10 +443,85 @@
    }
   ]
  },
+ "biomarkers.dna_depression_distribution": {
+  "id": "biomarkers.dna_depression_distribution",
+  "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L207-L212",
+  "queries": [
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  (rv.pipeline_output::jsonb #>> '{genetics,depprs,zscore}')::float as dep_zscore,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F5_Leiden,risk_allele_count}')::int as f5_leiden,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F2_Prothrombin,risk_allele_count}')::int as f2_prothrombin\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+   }
+  ]
+ },
+ "biomarkers.dna_mood_concern_by_risk": {
+  "id": "biomarkers.dna_mood_concern_by_risk",
+  "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L214-L222",
+  "queries": [
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  (rv.pipeline_output::jsonb #>> '{genetics,depprs,zscore}')::float as dep_zscore,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F5_Leiden,risk_allele_count}')::int as f5_leiden,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F2_Prothrombin,risk_allele_count}')::int as f2_prothrombin\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+   },
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/medbio_answers.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/medbio_answers.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  rv.pipeline_output::jsonb ->> 'bc_goals' as bc_goals,\n  rv.pipeline_output::jsonb ->> 'bc_history' as bc_history,\n  rv.pipeline_output::jsonb ->> 'concerns_about_menstrual_cycle' as concerns_about_menstrual_cycle,\n  rv.pipeline_output::jsonb ->> 'experienced_previously' as experienced_previously,\n  rv.pipeline_output::jsonb ->> 'high_trigs' as high_trigs,\n  rv.pipeline_output::jsonb ->> 'side_effects_to_avoid' as side_effects_to_avoid,\n  rv.pipeline_output::jsonb ->> 'family_history' as family_history,\n  rv.pipeline_output::jsonb ->> 'interest_in_conceiving' as interest_in_conceiving,\n  rv.pipeline_output::jsonb ->> 'skip_periods' as skip_periods,\n  rv.pipeline_output::jsonb ->> 'smoker' as smoker\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+   }
+  ]
+ },
+ "biomarkers.dna_switching_by_genetics": {
+  "id": "biomarkers.dna_switching_by_genetics",
+  "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L224-L234",
+  "queries": [
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  (rv.pipeline_output::jsonb #>> '{genetics,depprs,zscore}')::float as dep_zscore,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F5_Leiden,risk_allele_count}')::int as f5_leiden,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F2_Prothrombin,risk_allele_count}')::int as f2_prothrombin\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+   },
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect customer_id, sku, date_order_placed\nfrom rxorders\nwhere sku like 'AD-BC-%' and sku not in ('AD-BC-EXTERNAL', 'AD-BC-FREE0000')"
+   }
+  ]
+ },
+ "biomarkers.dna_carrier_prevalence": {
+  "id": "biomarkers.dna_carrier_prevalence",
+  "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L236-L240",
+  "queries": [
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  (rv.pipeline_output::jsonb #>> '{genetics,depprs,zscore}')::float as dep_zscore,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F5_Leiden,risk_allele_count}')::int as f5_leiden,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F2_Prothrombin,risk_allele_count}')::int as f2_prothrombin\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+   }
+  ]
+ },
+ "biomarkers.dna_carriers_family_clots": {
+  "id": "biomarkers.dna_carriers_family_clots",
+  "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L242-L251",
+  "queries": [
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  (rv.pipeline_output::jsonb #>> '{genetics,depprs,zscore}')::float as dep_zscore,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F5_Leiden,risk_allele_count}')::int as f5_leiden,\n  (rv.pipeline_output::jsonb #>> '{genetics,vtesnp,F2_Prothrombin,risk_allele_count}')::int as f2_prothrombin\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+   },
+   {
+    "path": "adyn_dash/adyn_dash/sources/biomarkers/medbio_answers.sql",
+    "url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/sources/biomarkers/medbio_answers.sql",
+    "sql": "-- Shihyun Kim, eda_biomarker_pkg/queries.py. Postgres-specific JSON operators (::jsonb, #>>) and DISTINCT ON.\nselect distinct on (g.customer_id) g.customer_id,\n  rv.pipeline_output::jsonb ->> 'bc_goals' as bc_goals,\n  rv.pipeline_output::jsonb ->> 'bc_history' as bc_history,\n  rv.pipeline_output::jsonb ->> 'concerns_about_menstrual_cycle' as concerns_about_menstrual_cycle,\n  rv.pipeline_output::jsonb ->> 'experienced_previously' as experienced_previously,\n  rv.pipeline_output::jsonb ->> 'high_trigs' as high_trigs,\n  rv.pipeline_output::jsonb ->> 'side_effects_to_avoid' as side_effects_to_avoid,\n  rv.pipeline_output::jsonb ->> 'family_history' as family_history,\n  rv.pipeline_output::jsonb ->> 'interest_in_conceiving' as interest_in_conceiving,\n  rv.pipeline_output::jsonb ->> 'skip_periods' as skip_periods,\n  rv.pipeline_output::jsonb ->> 'smoker' as smoker\nfrom resultvalues rv\njoin (select distinct sample_id, customer_id from genotypevalues) g on g.sample_id = rv.dna_sample_id\norder by g.customer_id, rv.created_date desc"
+   }
+  ]
+ },
  "biomarkers.clot_carriers_by_type": {
   "id": "biomarkers.clot_carriers_by_type",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L198-L202",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L200-L204",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/genetics.sql",
@@ -468,7 +543,7 @@
  "biomarkers.switching": {
   "id": "biomarkers.switching",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L108-L112",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L110-L114",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
@@ -480,7 +555,7 @@
  "biomarkers.products": {
   "id": "biomarkers.products",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L103-L106",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L105-L108",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/rx_orders.sql",
@@ -528,7 +603,7 @@
  "biomarkers.side_effects_by_type": {
   "id": "biomarkers.side_effects_by_type",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L210-L213",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L259-L262",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/medbio_answers.sql",
@@ -545,7 +620,7 @@
  "biomarkers.bc_goals_by_type": {
   "id": "biomarkers.bc_goals_by_type",
   "code_path": "adyn_dash/adyn_dash/modules/biomarkers.py",
-  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L205-L208",
+  "code_url": "https://github.com/BlueMarginalist/DIIG-F26-Adyn/blob/5f6b113c2371b305d425a140313777b8fcef7716/adyn_dash/adyn_dash/modules/biomarkers.py#L254-L257",
   "queries": [
    {
     "path": "adyn_dash/adyn_dash/sources/biomarkers/medbio_answers.sql",
