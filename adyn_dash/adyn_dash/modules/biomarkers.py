@@ -20,6 +20,8 @@ ANSWER_KEYS = ("bc_goals", "bc_history", "concerns_about_menstrual_cycle", "expe
                "skip_periods", "smoker")
 HORMONES = ("AMH", "DHEA-S", "E2", "FSH", "LH", "SHBG")
 METHOD_ORDER = ("combined pill", "progestin-only pill", "injection", "patch", "ring")
+RISK_ORDER = ("low", "middle", "high")
+CARRIER_ORDER = ("Non-carrier", "Carrier")
 
 
 def _long_shares(table: pd.DataFrame) -> pd.DataFrame:
@@ -200,6 +202,53 @@ class Biomarkers(AnalysisModule):
     def clot_carriers_by_type(self):
         t = analysis.type_by_flag(self.patients, "clot_carrier")
         return t.rename_axis(index="carrier", columns="first_type").stack().rename("patients").reset_index()
+
+    # ---- DNA tab: depression risk and clotting variants, from genetics + Rx + medical bio ------------------
+    @chart("Genetic depression-risk scores", "bar", x="band", y="customers",
+           x_order=tuple(b[2] for b in analysis.ZSCORE_BINS),
+           note="Polygenic depression-risk score in standard deviations from the reference mean. "
+                "Denominator: customers with a genetic result.")
+    def dna_depression_distribution(self):
+        return analysis.zscore_bins(self.genetics["dep_zscore"])
+
+    @chart("Wanting to avoid mood side effects, by depression-risk score", "range", x="group", y="lo",
+           y2="hi", x_order=RISK_ORDER,
+           note="Share who listed a mood-related side effect to avoid in the medical bio, by depression-risk "
+                "third. A self-report proxy until depression history is available (Q42). Denominator: "
+                "customers with a genetic result who answered the question.")
+    def dna_mood_concern_by_risk(self):
+        g = self.genetics.join(self.answers[["side_effects_to_avoid"]], how="inner")
+        flag = analysis.picked_any(g, "side_effects_to_avoid", r"mood|depress|anxi")
+        return analysis.share_table(flag, clean.thirds(g["dep_zscore"]), RISK_ORDER)
+
+    @chart("Switched prescriptions, by genetic risk", "range", x="group", y="lo", y2="hi", color="factor",
+           note="Share of patients with two or more different prescriptions, by depression-risk third and "
+                "by clotting-variant carrier status (Q33). Denominator: patients with a genetic result and "
+                "at least one prescription.")
+    def dna_switching_by_genetics(self):
+        g = self.genetics.join(self.rx_patients[["switched"]], how="inner")
+        dep = analysis.share_table(g["switched"], clean.thirds(g["dep_zscore"]), RISK_ORDER)
+        carrier = g["clot_carrier"].map({True: "Carrier", False: "Non-carrier"})
+        clot = analysis.share_table(g["switched"], carrier, CARRIER_ORDER)
+        return pd.concat([dep.assign(factor="Depression risk"), clot.assign(factor="Clotting variant")],
+                         ignore_index=True)
+
+    @chart("Clotting-variant carriers", "bar", x="variant", y="share", color="alleles", stack=True,
+           note="Share of genotyped customers with one or two risk alleles. Denominator: customers with a "
+                "genetic result.")
+    def dna_carrier_prevalence(self):
+        return analysis.carrier_prevalence(self.genetics)
+
+    @chart("Family history of clots, by carrier status", "range", x="group", y="lo", y2="hi",
+           x_order=CARRIER_ORDER,
+           note="Share reporting a family history of blood clots in the medical bio. The closest self-report "
+                "available until personal clot history and ancestry are added (Q43). Denominator: customers "
+                "with a genetic result who answered family history.")
+    def dna_carriers_family_clots(self):
+        g = self.genetics.join(self.answers[["family_history"]], how="inner")
+        carrier = g["clot_carrier"].map({True: "Carrier", False: "Non-carrier"})
+        flag = analysis.picked_any(g, "family_history", r"clot|thromb|dvt|embol")
+        return analysis.share_table(flag, carrier, CARRIER_ORDER)
 
     # ---- medical biography ------------------------------------------------------------------------------
     @chart("Birth control goals and the method chosen", "bar", x="option", y="share", color="method_type",

@@ -187,3 +187,64 @@ def age_bc_summary(table, hormones=None):
         "q1": g.quantile(0.25), "q3": g.quantile(0.75),
     })
     return out.reset_index()
+
+
+# ---- DNA tab -------------------------------------------------------------------------------------------
+# Genetic results have no exported result date, so these summaries cover all dates.
+
+def wilson_ci(k, n, z=1.96):
+    """95% Wilson interval for a proportion (arrays in, two arrays out)."""
+    import numpy as np
+    k, n = np.asarray(k, float), np.asarray(n, float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        p = k / n
+        d = 1 + z ** 2 / n
+        c = (p + z ** 2 / (2 * n)) / d
+        h = z * np.sqrt(p * (1 - p) / n + z ** 2 / (4 * n ** 2)) / d
+    return c - h, c + h
+
+
+def share_table(flag, group, order=None):
+    """Customers, count with `flag`, share and 95% CI for each value of `group` (missing values dropped)."""
+    d = pd.DataFrame({"flag": flag, "group": group}).dropna()
+    g = d["flag"].astype(float).groupby(d["group"], observed=True)
+    out = pd.DataFrame({"customers": g.size(), "n_yes": g.sum().astype(int)})
+    out["share"] = out["n_yes"] / out["customers"]
+    out["lo"], out["hi"] = wilson_ci(out["n_yes"], out["customers"])
+    if order is not None:
+        out = out.reindex([o for o in order if o in out.index])
+    out.index = out.index.astype(str)
+    return out.rename_axis("group").reset_index()
+
+
+ZSCORE_BINS = ((-float("inf"), -2, "below -2"), (-2, -1, "-2 to -1"), (-1, 0, "-1 to 0"),
+               (0, 1, "0 to 1"), (1, 2, "1 to 2"), (2, float("inf"), "above 2"))
+
+
+def zscore_bins(z):
+    """Customers per one-SD band of the depression-risk z-score."""
+    z = z.dropna()
+    return pd.DataFrame([{"band": label, "customers": int(((z >= lo) & (z < hi)).sum())}
+                         for lo, hi, label in ZSCORE_BINS])
+
+
+def carrier_prevalence(genetics):
+    """Share of genotyped customers with 1 or 2 risk alleles, per variant, plus either variant."""
+    typed = genetics.dropna(subset=["f5_leiden", "f2_prothrombin"])
+    n, rows = len(typed), []
+    for name, col in (("Factor V Leiden", "f5_leiden"), ("Prothrombin (F2)", "f2_prothrombin")):
+        for k, label in ((1, "1 risk allele"), (2, "2 risk alleles")):
+            m = int((typed[col].astype(int) == k).sum())
+            rows.append({"variant": name, "alleles": label, "customers": m, "genotyped": n,
+                         "share": m / n if n else float("nan")})
+    m = int(typed["clot_carrier"].sum())
+    rows.append({"variant": "Either variant", "alleles": "carrier", "customers": m, "genotyped": n,
+                 "share": m / n if n else float("nan")})
+    return pd.DataFrame(rows)
+
+
+def picked_any(answers, field, pattern):
+    """True where a medical-bio answer contains an option matching `pattern` (case-insensitive).
+    Missing answers stay missing, so they drop out of the denominator."""
+    s = answers[field]
+    return s.str.contains(pattern, case=False, regex=True).where(s.notna())
