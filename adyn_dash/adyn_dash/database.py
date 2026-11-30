@@ -14,14 +14,18 @@ from .config import Config
 from .source import Source, SourceUnavailable
 
 
+# Connection variables, as in the team's connection snippet (load_dotenv + os.environ["DB_HOST"], ...)
+DB_VARIABLES = {"host": "DB_HOST", "port": "DB_PORT", "dbname": "DB_NAME", "user": "DB_USER", "password": "DB_PASSWORD"}
+
+
 class PostgresBackend:
-    """Read-only Postgres connection. Credentials come from <prefix>_HOST/_PORT/_DB/_USER/_PASSWORD."""
+    """Read-only Postgres connection. Credentials come from DB_HOST, DB_PORT, DB_NAME, DB_USER and
+    DB_PASSWORD, read from a .env file (load_dotenv) or the environment."""
 
     def __init__(self, cfg: Config | None = None, env_file=None):
         cfg = cfg or Config()
         # Imports stay here so the demo and the tests work without database packages.
         import psycopg
-        prefix = cfg.env_prefix
         if env_file is not None:
             # Explicit files select the whole connection; never mix with stale shell settings.
             from pathlib import Path
@@ -31,16 +35,19 @@ class PostgresBackend:
                 raise ValueError("Database environment file does not exist")
             settings = dotenv_values(path, interpolate=False)
         else:
+            try:  # a .env in the working folder, as in the team's snippet; real environment values win
+                from dotenv import load_dotenv
+                load_dotenv(override=False)
+            except ImportError:
+                pass
             settings = os.environ
-        missing = [f"{prefix}_{n}" for n in ("HOST", "DB", "USER", "PASSWORD")
-                   if not settings.get(f"{prefix}_{n}")]
+        missing = [v for k, v in DB_VARIABLES.items() if k != "port" and not settings.get(v)]
         if missing:
             raise ValueError("Missing environment variables: " + ", ".join(missing))
-        schema = cfg.database_schema or settings.get(f"{prefix}_SCHEMA")
+        schema = cfg.database_schema or settings.get("DB_SCHEMA")
         self.conn = psycopg.connect(
-            host=settings[f"{prefix}_HOST"], port=settings.get(f"{prefix}_PORT") or "5432",
-            dbname=settings[f"{prefix}_DB"], user=settings[f"{prefix}_USER"],
-            password=settings[f"{prefix}_PASSWORD"],
+            **{k: settings[v] for k, v in DB_VARIABLES.items() if k != "port"},
+            port=settings.get("DB_PORT") or "5432",
             options="-c default_transaction_read_only=on", connect_timeout=cfg.connect_timeout,
         )
         self.conn.autocommit = True

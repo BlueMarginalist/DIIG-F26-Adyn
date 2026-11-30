@@ -2,7 +2,7 @@
 
 Every value that used to be hard-coded in an analyst's scripts lives here, so a client can adapt the
 dashboard to production data by changing configuration instead of code. The funnel thresholds come from
-Michelle Zuo's Config; the connection variables follow the ADYN_POSTGRES_* convention shared by everyone.
+Michelle Zuo's Config; the connection variables are DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD.
 """
 from __future__ import annotations
 
@@ -19,9 +19,8 @@ from .metrics import COMPLETED_STATUS, COMPLETED_OUTCOME
 @dataclass(frozen=True)
 class Config:
     # --- connection -------------------------------------------------------------
-    env_prefix: str = "ADYN_POSTGRES"      # reads <PREFIX>_HOST / _PORT / _DB / _USER / _PASSWORD
     connect_timeout: int = 10
-    database_schema: Optional[str] = None  # or <prefix>_SCHEMA; database default when unset
+    database_schema: Optional[str] = None  # or DB_SCHEMA; database default when unset
     sql_override_dir: Optional[str] = None  # a folder of .sql files that replaces the bundled queries
 
     # --- privacy guard ----------------------------------------------------------------
@@ -39,6 +38,10 @@ class Config:
             raise ValueError("Virtual care window and small-group threshold must be positive")
         if self.vc_data_through is not None:
             date.fromisoformat(self.vc_data_through)
+
+    # --- biomarkers: on/off birth control at a hormone test (shihyun/hormones-age-bc) ---------------
+    bc_on_window_days: int = 120                # latest Adyn Rx order within this many days before the test => on
+    min_group_patients: int = 3                 # age band x status groups smaller than this are not charted
 
     # --- reporting windows --------------------------------------------------------------
     as_of: Optional[str] = None            # date used for ages (None = today)
@@ -82,7 +85,7 @@ class Config:
 
     @property
     def connection_schema(self):
-        return self.database_schema or os.getenv(f"{self.env_prefix}_SCHEMA")
+        return self.database_schema or os.getenv("DB_SCHEMA")
 
     @property
     def sql_dir(self) -> Path:

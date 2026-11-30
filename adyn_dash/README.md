@@ -26,11 +26,34 @@ python -m adyn_dash.build --demo --modules funnel,virtual_care         # a subse
 ```
 
 Live mode needs `pip install -e ".[database]"` and these variables (never commit them):
-`ADYN_POSTGRES_HOST`, `_PORT`, `_DB`, `_USER`, `_PASSWORD`. The session is opened read-only.
+`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (from `.env` via `load_dotenv`, or the environment). The session is opened read-only.
+
+## Fixed reporting periods
+
+The dashboard is a static page, so instead of a free date range it offers a few fixed periods. `--periods`
+builds every chart once per period into `out/<period>/` (plus `out/periods.json`):
+
+```bash
+python -m adyn_dash.build --demo --periods --data-through 2025-09-30 --vc-data-through 2025-09-30 --out dashboard/data
+```
+
+Periods are all time, each of the last two calendar years (`--years 2023,2024` to choose) and the last full
+quarter, relative to `--data-through`. A period only narrows the rows a chart starts from; no metric changes.
+The rule per chart is in `periods.py` (`PERIOD_RULES`) and is written to each manifest entry as `period`:
+
+| Rule | Meaning | Used for |
+|---|---|---|
+| `entry` | people whose first qualifying event is in the period, followed to the cutoff | funnel (first paid order), virtual care (first completed visit), Rx patients |
+| `rows` | rows whose own date is in the period | orders placed, visits held, reports viewed, hormone results |
+| `via` | rows linked to rows in the period | Rx shipments of orders placed in the period |
+| none | `all_dates`: the SQL aggregates away the date | kit outcomes, replacements, timing percentiles, repeat window, genetics, answers, North Star |
+
+For a period build the funnel's monthly cohort window (`cohort_start`/`cohort_end`) is opened to all dates
+and each period keeps its own months.
 
 ## Pointing it at the client's database
 
-1. Set the `ADYN_POSTGRES_*` variables for the client's database and run the build without `--demo`.
+1. Set the `DB_*` variables for the client's database and run the build without `--demo`.
 2. If a table or column differs, copy the affected file from `adyn_dash/sources/<module>/<name>.sql` to a
    folder of your own and set `Config(sql_override_dir=...)`. A replacement query must return the columns
    declared on that `Source` (a missing column fails with the source's name).
@@ -103,11 +126,11 @@ python -m adyn_dash.build --demo --out demo_output
 python -m adyn_dash.build --env-file .env --out staging_output
 ```
 
-Fill a local `.env` using `.env.example`, or set the same `ADYN_POSTGRES_*` environment
+Fill a local `.env` using `.env.example`, or set the same `DB_*` environment
 variables. This package uses one read-only Postgres connection for all modules. Credentials
 are not written to exports. Do not upload `.env`, `.Renviron` or staging data.
 
-An optional `ADYN_POSTGRES_SCHEMA` or `--schema` sets the connection search path using a
+An optional `DB_SCHEMA` or `--schema` sets the connection search path using a
 quoted SQL identifier. If omitted, the database role's existing search path is preserved.
 The database must still have the expected tables, columns, types and JSON structure; changing
 credentials cannot make incompatible schemas equivalent. For genuine structural differences,
@@ -198,8 +221,8 @@ for chart in manifest["charts"]:
 PYCODE
 ```
 
-Database settings are `ADYN_POSTGRES_HOST`, `ADYN_POSTGRES_PORT`, `ADYN_POSTGRES_DB`,
-`ADYN_POSTGRES_USER` and `ADYN_POSTGRES_PASSWORD`. `--env-file` is optional when these
+Database settings are `DB_HOST`, `DB_PORT`, `DB_NAME`,
+`DB_USER` and `DB_PASSWORD`. `--env-file` is optional when these
 are already set. Keep environment files local. See
 [virtual care integration notes](docs_virtual_care_integration.md) for definitions and limitations.
 
@@ -208,7 +231,7 @@ are already set. Keep environment files local. See
 
 Live builds read SQL sources through the shared read-only PostgreSQL backend. Passing
 `--env-file` now selects the complete connection from that file, including optional port
-and schema. Old shell ADYN_POSTGRES_* values are not mixed into that connection. Without
+and schema. Old shell DB_* values are not mixed into that connection. Without
 `--env-file`, process environment variables are used as before. A Config/CLI schema override
 wins over the selected file's schema. Files must contain HOST, DB, USER and PASSWORD;
 omitted PORT defaults to 5432. File values are literal (no ${NAME} expansion), and loading

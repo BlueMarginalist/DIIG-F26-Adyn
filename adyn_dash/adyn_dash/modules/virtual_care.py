@@ -295,7 +295,8 @@ class VirtualCare(AnalysisModule):
            note="Needs two dated visits of the same type. A span is not total time enrolled.")
     def visit_spans(self):
         return self.eda.visit_summary()[["visit_type", "customer_ids", "repeat_customer_ids",
-                                         "ids_with_usable_span", "median_span_days"]]
+                                         "ids_with_usable_span", "median_span_days",
+                                         "p25_span_days", "p75_span_days"]]
 
     @chart("Time from first to last completed visit, across all types", "bar",
            x="visit_scope", y="median_span_days",
@@ -311,6 +312,8 @@ class VirtualCare(AnalysisModule):
             "customers_with_usable_span": len(days),
             "customers_without_usable_span": len(spans) - len(days),
             "median_span_days": days.median(),
+            "p25_span_days": days.quantile(.25),
+            "p75_span_days": days.quantile(.75),
         }])
 
     @chart("Days between a customer's visits", "bar", x="visit_type", y="median_days", color="interval",

@@ -125,8 +125,8 @@ class BackendChecks(unittest.TestCase):
         from adyn_dash.database import PostgresBackend
         psycopg = types.ModuleType('psycopg')
         psycopg.connect = MagicMock()
-        env = {f'ADYN_POSTGRES_{k}': v for k, v in
-               dict(HOST='host.invalid', DB='scratch', USER='reader', PASSWORD='fake').items()}
+        env = {f'DB_{k}': v for k, v in
+               dict(HOST='host.invalid', NAME='scratch', USER='reader', PASSWORD='fake').items()}
         with patch.dict(sys.modules, {'psycopg': psycopg}), patch.dict('os.environ', env, clear=True):
             backend = PostgresBackend()
         options = psycopg.connect.call_args.kwargs
@@ -135,7 +135,7 @@ class BackendChecks(unittest.TestCase):
         self.assertTrue(backend.conn.autocommit)
 
     def test_configured_schema_and_optional_file(self):
-        with patch.dict('os.environ', {'ADYN_POSTGRES_SCHEMA': 'client schema'}):
+        with patch.dict('os.environ', {'DB_SCHEMA': 'client schema'}):
             self.assertEqual(Config().connection_schema, 'client schema')
             self.assertEqual(Config(database_schema='override').connection_schema, 'override')
 

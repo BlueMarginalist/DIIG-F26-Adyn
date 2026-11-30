@@ -173,3 +173,17 @@ def options_by_type(answers, rx_patients, field, type_col="first_type", min_n=5)
     share_cols = [c for c in res.columns if c.startswith("share_")]
     res[share_cols] = res[share_cols].fillna(0)
     return res
+
+
+def age_bc_summary(table, hormones=None):
+    """Hormone levels by age band and birth control status, from clean.hormone_age_bc().
+
+    One row per hormone, age band and status: patients, median and quartiles.
+    """
+    d = table if hormones is None else table[table["hormone"].isin(hormones)]
+    g = d.groupby(["hormone", "age_band", "bc_status"], observed=True)["value"]
+    out = pd.DataFrame({
+        "patients": g.size(), "median": g.median(),
+        "q1": g.quantile(0.25), "q3": g.quantile(0.75),
+    })
+    return out.reset_index()

@@ -2,8 +2,7 @@
 
 Matches the AnalysisModule / Source / @chart format of prescriptions.py.
 Computations live in lib/customer_journey/calc.py. Only aggregate chart tables
-are returned. Register the new source namespace and module in the host project;
-the uploaded notebook does not include that infrastructure.
+are returned. SQL lives in sources/customer_journey/; demo data in lib/customer_journey/demo.py.
 """
 from __future__ import annotations
 
@@ -78,4 +77,5 @@ class CustomerJourney(AnalysisModule):
 
     @classmethod
     def demo_sources(cls, cfg):
-        return calc.demo_sources()
+        from ..lib.customer_journey.demo import synthetic_sources
+        return synthetic_sources()

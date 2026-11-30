@@ -28,12 +28,12 @@ class ConnectionSwitchChecks(unittest.TestCase):
         driver = self.fake_driver()
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder)/'client.env'
-            file.write_text('ADYN_POSTGRES_HOST=new.invalid\nADYN_POSTGRES_DB=newdb\nADYN_POSTGRES_USER=newuser\nADYN_POSTGRES_PASSWORD=${old}$literal\n')
-            old = {f'ADYN_POSTGRES_{k}': v for k,v in
-                   {'HOST':'old.invalid','DB':'old','USER':'old','PASSWORD':'old','PORT':'9999','SCHEMA':'oldschema'}.items()}
+            file.write_text('DB_HOST=new.invalid\nDB_NAME=newdb\nDB_USER=newuser\nDB_PASSWORD=${old}$literal\n')
+            old = {f'DB_{k}': v for k,v in
+                   {'HOST':'old.invalid','NAME':'old','USER':'old','PASSWORD':'old','PORT':'9999','SCHEMA':'oldschema'}.items()}
             with patch.dict(sys.modules, {'psycopg': driver}), patch.dict(os.environ, old):
                 backend = PostgresBackend(env_file=file)
-                self.assertEqual(os.environ['ADYN_POSTGRES_HOST'], 'old.invalid')
+                self.assertEqual(os.environ['DB_HOST'], 'old.invalid')
         kw = driver.connect.call_args.kwargs
         self.assertEqual((kw['host'], kw['dbname'], kw['user']), ('new.invalid','newdb','newuser'))
         self.assertEqual(kw['password'], '${old}$literal')
@@ -43,9 +43,9 @@ class ConnectionSwitchChecks(unittest.TestCase):
     def test_incomplete_file_does_not_borrow_old_credentials(self):
         driver = self.fake_driver()
         with tempfile.TemporaryDirectory() as folder:
-            file=Path(folder)/'incomplete.env';file.write_text('ADYN_POSTGRES_HOST=new.invalid\n')
-            with patch.dict(sys.modules, {'psycopg':driver}), patch.dict(os.environ, {'ADYN_POSTGRES_PASSWORD':'old'}):
-                with self.assertRaisesRegex(ValueError, 'ADYN_POSTGRES_PASSWORD'):
+            file=Path(folder)/'incomplete.env';file.write_text('DB_HOST=new.invalid\n')
+            with patch.dict(sys.modules, {'psycopg':driver}), patch.dict(os.environ, {'DB_PASSWORD':'old'}):
+                with self.assertRaisesRegex(ValueError, 'DB_PASSWORD'):
                     PostgresBackend(env_file=file)
         driver.connect.assert_not_called()
 
@@ -59,7 +59,7 @@ class ConnectionSwitchChecks(unittest.TestCase):
     def test_schema_file_and_explicit_override(self):
         driver=self.fake_driver()
         with tempfile.TemporaryDirectory() as folder:
-            file=Path(folder)/'client.env';file.write_text('ADYN_POSTGRES_HOST=h\nADYN_POSTGRES_DB=d\nADYN_POSTGRES_USER=u\nADYN_POSTGRES_PASSWORD=p\nADYN_POSTGRES_SCHEMA=file schema\n')
+            file=Path(folder)/'client.env';file.write_text('DB_HOST=h\nDB_NAME=d\nDB_USER=u\nDB_PASSWORD=p\nDB_SCHEMA=file schema\n')
             with patch.dict(sys.modules, {'psycopg':driver}):
                 PostgresBackend(env_file=file)
                 driver.sql.Identifier.assert_called_with('file schema')

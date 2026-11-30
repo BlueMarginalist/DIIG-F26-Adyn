@@ -31,9 +31,12 @@ class VirtualCareEDA:
             completed_visits=("visit_count", "sum"),
             repeat_customer_ids=("visit_count", lambda s: s.ge(2).sum()),
             ids_with_usable_span=("span_days", "count"),
-            median_span_days=("span_days", "median"))
+            median_span_days=("span_days", "median"),
+            # quartiles for the dashboard's box view (Adyn: distributions over bars of medians)
+            p25_span_days=("span_days", lambda s: s.quantile(.25)),
+            p75_span_days=("span_days", lambda s: s.quantile(.75)))
         out = out.reindex(clean.VISIT_TYPES)
-        for col in out.columns[:-1]:
+        for col in ("customer_ids", "completed_visits", "repeat_customer_ids", "ids_with_usable_span"):
             out[col] = out[col].fillna(0).astype(int)
         return out.reset_index()
 
