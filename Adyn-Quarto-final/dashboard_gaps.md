@@ -108,3 +108,28 @@ earlier numbering.
   rx_by_depression_third (replaced by D1, not yet built), dna_sample_quality (Q35 Low).
 - **Small groups.** Any count of people or events between 1 and 9 is hidden in the HTML. Medians in #4/#29
   come from groups of at least 3 patients (back-end rule) and groups under 10 are hidden on the page.
+
+## 5. Caveats taken off the dashboard cards
+
+These notes used to sit under the charts. They were moved here so the client view reads cleanly; they
+still apply.
+
+- Typical path through fulfillment: journey clusters (fast completers, long waiters, stalled after profile,
+  replacement loops) are not in the code yet.
+- Demographics: location and self-reported ancestry need data not yet in the code.
+- Why kits were replaced: most free-text reasons in staging are placeholder text; lost / QNS / hemolyzed
+  classes need structured reasons.
+- Hormones: birth control status comes from Adyn prescription orders; whether customer intake should define
+  on/off instead is still open. Hormone units are not yet confirmed. Out-of-range uses each result's own
+  reference range; age-specific ranges and the birth-control flag from the Hormone ranges tab are not in the
+  code yet.
+- Written prescriptions per patient: zero-prescription visit patients and refill vs new colouring (Q32) are
+  not in the code yet.
+- DNA: Q42 (depression score vs self-reported depression) and Q43 (F5/F2 vs self-reported clots, by
+  ancestry) still need depression history, clot history and ancestry from `medicalhistory`. The DNA tab shows
+  the closest medical-bio answers instead (mood side effects to avoid; family history of clots).
+- Results viewed with and without a replacement: Adyn's shipping denominator (admin approval) is not applied in
+  this code. Days per fulfillment step: only orders paid since the back end's timing start date are used.
+- First vs. last prescribed method: Adyn's Rx denominator (at least one completed visit) is not applied in this
+  code.
+- Chart numbers were removed from card titles; the numbering in section 1 stays as the internal register.

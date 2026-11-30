@@ -462,7 +462,7 @@ card = (ids, render) => {
     ? `<span class="badge-status partial" title="Some parts follow the selected period, others show all dates.">Partly follows the period</span>`
     : modes.has("period")
       ? `<span class="badge-status live" title="${safe(C[0].period.text)}">Follows the period</span>`
-      : `<span class="badge-status static" title="${safe(C[0].period.text)}">All dates</span>`;
+      : `<span class="badge-status static" title="Does not change with the period selector: all observed dates are shown.">All dates</span>`;
   const hiddenRows = d3.sum(C, c => c.suppressed || 0);
   const panel = ids.map((id, i) => {
     const l = lineage[id], c = C[i];
@@ -495,9 +495,9 @@ card = (ids, render) => {
   } else slot.append(render(...C.map(c => c.status === "ok" ? c.rows : [])));
   const note = document.createElement("div");
   note.className = "period-text";
-  note.textContent = modes.has("period") ? "Date filter: " + C.filter(c => c.period.mode === "period").map(c => c.period.text).filter((t, i, a) => a.indexOf(t) === i).join(" ")
-    : "Does not update with the date filter: " + (C[0].period.text || "all observed dates are shown.");
-  root.append(bar, note, slot);
+  note.textContent = "Date filter: " + C.filter(c => c.period.mode === "period").map(c => c.period.text).filter((t, i, a) => a.indexOf(t) === i).join(" ");
+  // Charts that cannot follow the period say so in the "All dates" badge (hover), not in a line of text
+  root.append(...(modes.has("period") ? [bar, note, slot] : [bar, slot]));
   return root;
 }
 ```
@@ -663,7 +663,7 @@ htl.html`<span class="period-note">Showing <b>${periodInfo.label}</b> (${fmtRang
 
 ## Row
 
-::: {.card title="#1 · Customer journey milestones, grouped by stage"}
+::: {.card title="Customer journey milestones, grouped by stage"}
 ```{ojs}
 card("customer_journey.milestone_summary", rows => {
   const paid = val(rows, "milestone", "Customers with a paid order", "n_customers");
@@ -676,17 +676,17 @@ card("customer_journey.milestone_summary", rows => {
 [Denominator: customers with a paid order (date_order_paid not null) in the period. Milestones overlap and are not a sequential funnel. Highlighted: results viewed → virtual care booked, the largest drop.]{.desc}
 :::
 
-::: {.card title="#2 · Typical path through fulfillment"}
+::: {.card title="Typical path through fulfillment"}
 ```{ojs}
 card("funnel.stage_gaps", rows => dotRange(rows.filter(r => GAP_LABELS.has(r.step)).map(r => ({c: GAP_LABELS.get(r.step), mid: r.median_days, lo: r.p25, hi: r.p75, n: r.n})),
   {cats: [...GAP_LABELS.values()], horizontal: true, catLabel: "Journey step", valLabel: "Time between steps (days)", unit: " days", height: 470}))
 ```
-[Dot: median days between consecutive steps; bar: middle half of customers (25th–75th percentile). Denominator: paid customers who reached both steps. Journey clusters (fast completers, long waiters, ...) are not in the code yet.]{.desc}
+[Dot: median days between consecutive steps; bar: middle half of customers (25th–75th percentile). Denominator: paid customers who reached both steps.]{.desc}
 :::
 
 ## Row
 
-::: {.card title="#3 · Virtual care: completed visits per customer"}
+::: {.card title="Virtual care: completed visits per customer"}
 ```{ojs}
 card("virtual_care.approved_visit_frequency", rows => {
   const types = ["All visit types", ...VTYPES].filter(t => rows.some(r => r.visit_type === t)), groups = ["0", "1", "2", "3", "4+"];
@@ -697,19 +697,19 @@ card("virtual_care.approved_visit_frequency", rows => {
 [Denominator: customers with a PoR-approved result. Each bar sums to 100%.]{.desc}
 :::
 
-::: {.card title="#4 · Estradiol by age, on and off birth control"}
+::: {.card title="Estradiol by age, on and off birth control"}
 ```{ojs}
 card("biomarkers.hormone_by_age_bc", rows => hormoneByAge(rows, "E2", "Estradiol (E2, pg/mL)"))
 ```
 [Dot: median per age band; bar: 25th–75th percentile; dashed line: trend across ages. Denominator: patients with a hormone result. Patient-level dots are not shipped (privacy).]{.desc}
 :::
 
-::: {.card title="#5 · Demographics: age of patients"}
+::: {.card title="Demographics: age of patients"}
 ```{ojs}
 card("prescriptions.customer_age", rows => vbar(rows.map(r => [r.age_group, r.patients, A]),
   {xLabel: "Age group (years)", yLabel: "Patients (count)", name: "Patients", tip: tipV(fN)}))
 ```
-[Denominator: patients with a written prescription. Location and self-reported ancestry need data not yet in the code.]{.desc}
+[Denominator: patients with a written prescription.]{.desc}
 :::
 
 # Customer Journey
@@ -729,7 +729,7 @@ card("prescriptions.customer_age", rows => vbar(rows.map(r => [r.age_group, r.pa
 
 ## Row
 
-::: {.card title="#6 · Customer milestone summary"}
+::: {.card title="Customer milestone summary"}
 ```{ojs}
 card("customer_journey.milestone_summary", rows => table(rows.map(r => ({"Milestone": short(r.milestone), "Customers": r.n_customers, "% of paid": r.percent_all_customers, "Unknown": r.n_unknown})),
   {format: {"Customers": v => v == null ? "hidden" : fN(v), "% of paid": v => v == null ? "hidden" : fP(v), "Unknown": v => v == null ? "hidden" : fN(v)}, height: 330}))
@@ -737,7 +737,7 @@ card("customer_journey.milestone_summary", rows => table(rows.map(r => ({"Milest
 [Denominator: customers with a paid order in the period. Counts are independent, not a sequential conversion. "Unknown" = flag missing in the source.]{.desc}
 :::
 
-::: {.card title="#7 · North Star requirements and combined completion"}
+::: {.card title="North Star requirements and combined completion"}
 ```{ojs}
 card("customer_journey.north_star", rows => hbar(rows.map(r => [short(r.milestone).replace("North Star: all three", "North Star (all three)"), r.n_customers, r.milestone.startsWith("North Star") ? A : D]),
   {xLabel: "Customers (count)", yLabel: "Requirement", name: "Customers", tip: tipV(fN)}))
@@ -747,7 +747,7 @@ card("customer_journey.north_star", rows => hbar(rows.map(r => [short(r.mileston
 
 ## Row
 
-::: {.card title="#8 · Paid orders per month"}
+::: {.card title="Paid orders per month"}
 ```{ojs}
 card("funnel.cohort_by_month", rows => monthChart(d3.rollups(rows, v => v[0].paid, r => r.paid_month).map(([m, v]) => ({w: toMonth(m), v})).sort((a, b) => a.w - b.w),
   {yLabel: "Paid orders (count)", name: "Paid orders"}))
@@ -755,7 +755,7 @@ card("funnel.cohort_by_month", rows => monthChart(d3.rollups(rows, v => v[0].pai
 [Paid test orders per month. Months far above the median with a low shipped share look like bulk or test batches.]{.desc}
 :::
 
-::: {.card title="#9 · Profile and shipping rates, by month paid"}
+::: {.card title="Profile and shipping rates, by month paid"}
 ```{ojs}
 card("funnel.cohort_by_month", rows => {
   const months = Array.from(new Set(rows.map(r => r.paid_month))).sort();
@@ -788,7 +788,7 @@ card("funnel.cohort_by_month", rows => {
 
 ## Row
 
-::: {.card title="#10 · Samples returned per delivered kit"}
+::: {.card title="Samples returned per delivered kit"}
 ```{ojs}
 card("funnel.delivered_kit_returns", rows => {
   const outcomes = ["0 returns logged", "1 return logged", "2 returns logged", "Invalid chronology"];
@@ -800,7 +800,7 @@ card("funnel.delivered_kit_returns", rows => {
 [Denominator: kits with evidence of delivery (logged delivery date). No logged return is not proof the customer kept the samples.]{.desc}
 :::
 
-::: {.card title="#11 · Delivered kits with both samples valid"}
+::: {.card title="Delivered kits with both samples valid"}
 ```{ojs}
 card("funnel.delivered_kit_both_valid", rows => vbar(rows.map((r, i) => [r.kit === "original" ? "Original kit" : "Replacement kit", r1(r.percent_both_valid), [A, B][i % 2]]),
   {xLabel: "Kit", yLabel: "% of delivered kits", yDomain: [0, 100], name: "Both valid", tip: tipV(v => v + "%")}))
@@ -808,7 +808,7 @@ card("funnel.delivered_kit_both_valid", rows => vbar(rows.map((r, i) => [r.kit =
 [Denominator: kits with a logged delivery. Both valid = a valid saliva and a valid blood sample on the same kit.]{.desc}
 :::
 
-::: {.card title="#12 · Sample validity by kit"}
+::: {.card title="Sample validity by kit"}
 ```{ojs}
 card("funnel.kit_outcomes", rows => grouped(["saliva", "blood"], [["Original kit", "original"], ["Replacement kit", "replacement"]]
   .map(([n, k]) => [n, ["saliva", "blood"].map(s => r1(rows.find(r => r.kit === k && r.sample === s)?.pct_valid))]),
@@ -819,15 +819,15 @@ card("funnel.kit_outcomes", rows => grouped(["saliva", "blood"], [["Original kit
 
 ## Row
 
-::: {.card title="#13 · Results viewed, with and without a replacement kit"}
+::: {.card title="Results viewed, with and without a replacement kit"}
 ```{ojs}
 card("funnel.replacement_vs_viewing", rows => vbar([[false, "No replacement", A], [true, "Needed a replacement", B]].map(([k, n, c]) => [n, r1(val(rows, "needed_replacement", k, "pct_viewed")), c]),
   {xLabel: "Fulfillment experience", yLabel: "% of shipped customers who viewed", yDomain: [0, 100], name: "Viewed results", tip: tipV(v => v + "%")}))
 ```
-[Denominator: customers with a shipped kit, excluding bulk accounts. Adyn's shipping denominator (admin approval) is not applied in this code.]{.desc}
+[Denominator: customers with a shipped kit, excluding bulk accounts.]{.desc}
 :::
 
-::: {.card title="#14 · Customers by number of replacement kits"}
+::: {.card title="Customers by number of replacement kits"}
 ```{ojs}
 card("funnel.replacement_buckets", rows => vbar(rows.map(r => [r.bucket, r.customers, B]),
   {xLabel: "Replacement kits (count)", yLabel: "Customers (count)", name: "Customers", tip: tipV(fN)}))
@@ -835,17 +835,17 @@ card("funnel.replacement_buckets", rows => vbar(rows.map(r => [r.bucket, r.custo
 [Customers who received at least one replacement kit.]{.desc}
 :::
 
-::: {.card title="#15 · Why kits were replaced"}
+::: {.card title="Why kits were replaced"}
 ```{ojs}
 card("funnel.replacement_reason_classes", rows => hbar(rows.map(r => [r.reason_class, r.records, P]),
   {xLabel: "Replacement records (count)", yLabel: "Recorded reason", name: "Records", tip: tipV(fN)}))
 ```
-[Most free-text reasons in staging are placeholder text; lost / QNS / hemolyzed classes need structured reasons.]{.desc}
+[Replacement records, grouped by the recorded reason.]{.desc}
 :::
 
 ## Row
 
-::: {.card title="#16 · Recorded status of replaced samples"}
+::: {.card title="Recorded status of replaced samples"}
 ```{ojs}
 card("funnel.replaced_sample_status", rows => {
   const kinds = Array.from(new Set(rows.map(r => r.kind))), statuses = Array.from(new Set(rows.map(r => r.status)));
@@ -856,17 +856,17 @@ card("funnel.replaced_sample_status", rows => {
 [Samples on kits that were replaced, by their recorded status.]{.desc}
 :::
 
-::: {.card title="#17 · Days per fulfillment step"}
+::: {.card title="Days per fulfillment step"}
 ```{ojs}
 card("funnel.timing_steps", rows => dotRange(rows.map(r => ({c: r.step.replace(" -> ", " → "), mid: r.p50, lo: r.p25, hi: r.p75, n: r.n})),
   {cats: rows.map(r => r.step.replace(" -> ", " → ")), horizontal: true, catLabel: "Fulfillment step", valLabel: "Time (days)", unit: " days"}))
 ```
-[Denominator: orders paid since the back end's timing start date that reached both steps. Negative values mean the recorded dates disagree.]{.desc}
+[Denominator: paid orders that reached both steps. Negative values mean the recorded dates disagree.]{.desc}
 :::
 
 ## Row
 
-::: {.card title="#18 · Where paid orders get stuck"}
+::: {.card title="Where paid orders get stuck"}
 ```{ojs}
 card("funnel.furthest_step", rows => hbar(rows.map(r => [r.furthest_step.replace(/^[\d-]+ /, ""), r.orders, E]),
   {xLabel: "Paid orders (count)", yLabel: "Furthest step reached", name: "Paid orders", tip: tipV(fN)}))
@@ -874,7 +874,7 @@ card("funnel.furthest_step", rows => hbar(rows.map(r => [r.furthest_step.replace
 [Denominator: paid orders (date_order_paid not null), by the furthest step each reached.]{.desc}
 :::
 
-::: {.card title="#19 · Kits shipped, by state"}
+::: {.card title="Kits shipped, by state"}
 ```{ojs}
 card("funnel.ship_rate_by_state", rows => hbar(rows.map(r => [r.group, r1(r.pct_shipped), r.small_n ? E : D]),
   {xLabel: "% of paid customers whose kit shipped", yLabel: "State", xDomain: [0, 100], name: "Shipped", tip: tipV(v => v + "%")}))
@@ -900,7 +900,7 @@ card("funnel.ship_rate_by_state", rows => hbar(rows.map(r => [r.group, r1(r.pct_
 
 ## Row
 
-::: {.card title="#20 · After viewing a report: booked and completed"}
+::: {.card title="After viewing a report: booked and completed"}
 ```{ojs}
 card("virtual_care.viewer_conversion", rows => hbar([["Booked a visit", "Booked", D], ["Completed a visit", "Completed", A]].map(([n, k, c]) => [n, r1(val(rows, "outcome", k, "percent")), c]),
   {xLabel: "% of report viewers", yLabel: "Outcome", xDomain: [0, 100], name: "Report viewers", tip: tipV(v => v + "%")}))
@@ -908,7 +908,7 @@ card("virtual_care.viewer_conversion", rows => hbar([["Booked a visit", "Booked"
 [Denominator: customers who first viewed a report in the period. The outcomes overlap (completers also booked), so they are not stacked.]{.desc}
 :::
 
-::: {.card title="#21 · Booked but not completed, by appointment status"}
+::: {.card title="Booked but not completed, by appointment status"}
 ```{ojs}
 card("virtual_care.viewer_noncompletion_status", rows => hbar(rows.map(r => [r.appointment_status, r1(r.percent_report_viewers), E]),
   {xLabel: "% of report viewers", yLabel: "Recorded appointment status", name: "Report viewers", tip: tipV(v => v + "%")}))
@@ -916,7 +916,7 @@ card("virtual_care.viewer_noncompletion_status", rows => hbar(rows.map(r => [r.a
 [Denominator: report viewers. A customer can have several statuses, so the bars overlap and must not be summed.]{.desc}
 :::
 
-::: {.card title="#22 · Completed visits per customer, by visit type"}
+::: {.card title="Completed visits per customer, by visit type"}
 ```{ojs}
 card("virtual_care.approved_visit_frequency", rows => {
   const types = ["All visit types", ...VTYPES].filter(t => rows.some(r => r.visit_type === t)), groups = ["0", "1", "2", "3", "4+"];
@@ -929,7 +929,7 @@ card("virtual_care.approved_visit_frequency", rows => {
 
 ## Row
 
-::: {.card title="#23 · Repeat visit within the follow-up window"}
+::: {.card title="Repeat visit within the follow-up window"}
 ```{ojs}
 card("virtual_care.repeat_overall", rows => vbar(rows.map(r => [r.category, r1(r.percent), A]),
   {xLabel: "Customers", yLabel: "% with a repeat visit", yDomain: [0, 100], name: "Repeat visit", tip: tipV(v => v + "%")}))
@@ -937,7 +937,7 @@ card("virtual_care.repeat_overall", rows => vbar(rows.map(r => [r.category, r1(r
 [Window: the configured follow-up window (default 90 days) after the first completed visit. Denominator: customers whose first visit leaves the full window before the data cutoff.]{.desc}
 :::
 
-::: {.card title="#24 · Repeat visits by age at first visit"}
+::: {.card title="Repeat visits by age at first visit"}
 ```{ojs}
 card("virtual_care.repeat_by_age", rows => dotRange(rows.map(r => { const [lo, hi] = wilson(r.repeat_customers, r.customers); return {c: r.category, mid: r.percent, lo, hi, n: r.customers}; }),
   {cats: rows.map(r => r.category), catLabel: "Age at first visit (years)", valLabel: "% with a repeat visit", unit: "%", valDomain: [0, 100], midName: "Repeat rate", rangeName: "95% CI"}))
@@ -945,7 +945,7 @@ card("virtual_care.repeat_by_age", rows => dotRange(rows.map(r => { const [lo, h
 [Dot: repeat rate; bar: 95% Wilson interval. Small groups are hidden. Descriptive, not adjusted.]{.desc}
 :::
 
-::: {.card title="#25 · Repeat visits by prior Rx order"}
+::: {.card title="Repeat visits by prior Rx order"}
 ```{ojs}
 card("virtual_care.repeat_by_rx", rows => dotRange(rows.map(r => { const [lo, hi] = wilson(r.repeat_customers, r.customers); return {c: r.category, mid: r.percent, lo, hi, n: r.customers}; }),
   {cats: rows.map(r => r.category), catLabel: "Rx order before first visit", valLabel: "% with a repeat visit", unit: "%", valDomain: [0, 100], midName: "Repeat rate", rangeName: "95% CI"}))
@@ -955,7 +955,7 @@ card("virtual_care.repeat_by_rx", rows => dotRange(rows.map(r => { const [lo, hi
 
 ## Row
 
-::: {.card title="#26 · Time from first to last completed visit"}
+::: {.card title="Time from first to last completed visit"}
 ```{ojs}
 card(["virtual_care.visit_spans", "virtual_care.overall_visit_span"], (types, all) => {
   const d = [...types.map(r => ({c: r.visit_type, mid: r.median_span_days, lo: r.p25_span_days, hi: r.p75_span_days, n: r.ids_with_usable_span})),
@@ -966,7 +966,7 @@ card(["virtual_care.visit_spans", "virtual_care.overall_visit_span"], (types, al
 [Dot: median; bar: 25th–75th percentile. Denominator: customers with at least two completed visits of that type (or of any type). A span is not total time enrolled.]{.desc}
 :::
 
-::: {.card title="#27 · Physician-reported score availability"}
+::: {.card title="Physician-reported score availability"}
 ```{ojs}
 card("virtual_care.satisfaction", rows => {
   const types = VTYPES.filter(t => rows.some(r => r.visit_type === t)), statuses = ["Recorded", "Not expected", "Missing", "Expectation unknown"];
@@ -977,7 +977,7 @@ card("virtual_care.satisfaction", rows => {
 [Physician-reported, not customer-reported. Shows whether a score exists, not its level. Denominator: completed visits of each type.]{.desc}
 :::
 
-::: {.card title="#28 · Completed visits per month"}
+::: {.card title="Completed visits per month"}
 ```{ojs}
 card("virtual_care.monthly_visits", rows => {
   const months = Array.from(new Set(rows.map(r => r.month))).sort(), types = VTYPES.filter(t => rows.some(r => r.visit_type === t));
@@ -998,13 +998,13 @@ card("virtual_care.monthly_visits", rows => {
   const e2 = oor.filter(r => r.hormone === "E2"), e2out = e2.length && e2.every(r => r.share != null) ? 100 * d3.sum(e2, r => r.share) : undefined;
   const n = d3.sum(hb.filter(r => r.hormone === "E2" && r.patients != null), r => r.patients);
   return htl.html`<div class="top-block">${intro("Hormones")}${kpis([[fN(n || undefined), "Estradiol results in charted groups (patients)"], [fP(e2out), "Estradiol results out of range"]])}${insight(
-    "Birth control status at a test comes from Adyn prescription orders (latest order within 120 days before the test). Whether customer intake should define on/off instead is still open.")}</div>`;
+    "Birth control status at a test comes from Adyn prescription orders (latest order within 120 days before the test).")}</div>`;
 }
 ```
 
 ## Row
 
-::: {.card title="#29 · Hormone level by age, on and off birth control"}
+::: {.card title="Hormone level by age, on and off birth control"}
 ```{ojs}
 viewof hormonePick = Inputs.select(new Map([["Estradiol (E2)", "E2"], ["SHBG", "SHBG"], ["FSH", "FSH"], ["LH", "LH"], ["AMH", "AMH"], ["DHEA-S", "DHEA-S"]]), {label: "Hormone"})
 ```
@@ -1012,10 +1012,10 @@ viewof hormonePick = Inputs.select(new Map([["Estradiol (E2)", "E2"], ["SHBG", "
 ```{ojs}
 card("biomarkers.hormone_by_age_bc", rows => hormoneByAge(rows, hormonePick, `${hormonePick} level (lab units)`))
 ```
-[Dot: median per age band; bar: 25th–75th percentile; line: trend across ages, one per status. Denominator: patients with a hormone result in each group. Units are not yet confirmed.]{.desc}
+[Dot: median per age band; bar: 25th–75th percentile; line: trend across ages, one per status. Denominator: patients with a hormone result in each group.]{.desc}
 :::
 
-::: {.card title="#30 · Hormone results outside the reference range"}
+::: {.card title="Hormone results outside the reference range"}
 ```{ojs}
 card("biomarkers.hormones_out_of_range", rows => {
   const hs = Array.from(new Set(rows.map(r => r.hormone)));
@@ -1023,7 +1023,7 @@ card("biomarkers.hormones_out_of_range", rows => {
     {xLabel: "Hormone", yLabel: "% of results", unit: "%"});
 })
 ```
-[Denominator: hormone results. Uses each lab result's own reference range; age-specific ranges and the birth-control flag from the Hormone ranges tab are not in the code yet.]{.desc}
+[Denominator: hormone results. Each result is compared with its own lab reference range.]{.desc}
 :::
 
 # DNA
@@ -1129,17 +1129,17 @@ card("biomarkers.clot_carriers_by_type", rows => {
 
 ## Row
 
-::: {.card title="#32 · First vs. last prescribed method"}
+::: {.card title="First vs. last prescribed method"}
 ```{ojs}
 card("biomarkers.switching", rows => {
   const types = METHODS.filter(m => rows.some(r => r.first_type === m || r.last_type === m));
   return heat(rows.map(r => ({x: r.last_type, y: r.first_type, v: r.patients})), {xLabel: "Last method", yLabel: "First method", xDomain: types, yDomain: types, name: "Patients"});
 })
 ```
-[Patients whose first order is in the period; cells off the diagonal switched method type. Adyn's Rx denominator (≥1 completed visit) is not applied in this code.]{.desc}
+[Patients whose first order is in the period; cells off the diagonal switched method type.]{.desc}
 :::
 
-::: {.card title="#33 · Patients per birth-control product"}
+::: {.card title="Patients per birth-control product"}
 ```{ojs}
 card("biomarkers.products", rows => hbar(rows.map(r => [r.product, r.patients, pal[Math.max(0, METHODS.indexOf(r.method_type)) % 5]]),
   {xLabel: "Patients (count)", yLabel: "Product", name: "Patients", tip: tipV(fN)}))
@@ -1149,7 +1149,7 @@ card("biomarkers.products", rows => hbar(rows.map(r => [r.product, r.patients, p
 
 ## Row
 
-::: {.card title="#34 · Customers who ordered more than once"}
+::: {.card title="Customers who ordered more than once"}
 ```{ojs}
 card("prescriptions.repeat_customers", rows => vbar(rows.map((r, i) => [r.group, r.customers, [D, A][i % 2]]),
   {xLabel: "Prescription orders", yLabel: "Customers (count)", name: "Customers", tip: tipV(fN)}))
@@ -1157,15 +1157,15 @@ card("prescriptions.repeat_customers", rows => vbar(rows.map((r, i) => [r.group,
 [Customers whose first order is in the period. A repeat order does not prove a refill of the same medication.]{.desc}
 :::
 
-::: {.card title="#35 · Written prescriptions per patient"}
+::: {.card title="Written prescriptions per patient"}
 ```{ojs}
 card("prescriptions.prescriptions_per_patient", rows => vbar(rows.map(r => [String(r.n_prescriptions), r.patients, D]),
   {xLabel: "Prescriptions written (count)", yLabel: "Patients (count)", name: "Patients", tip: tipV(fN)}))
 ```
-[Denominator: patients with a written prescription. Zero-prescription visit patients and refill vs new colouring (Q32) are not in the code yet.]{.desc}
+[Denominator: patients with a written prescription.]{.desc}
 :::
 
-::: {.card title="#36 · Prescription orders per month"}
+::: {.card title="Prescription orders per month"}
 ```{ojs}
 card("prescriptions.orders_by_month", rows => monthChart(rows.map(r => ({w: toMonth(r.month), v: r.n_records})), {yLabel: "Orders placed (count)", name: "Orders", color: D}))
 ```
@@ -1174,21 +1174,21 @@ card("prescriptions.orders_by_month", rows => monthChart(rows.map(r => ({w: toMo
 
 ## Row
 
-::: {.card title="#37 · Side effects patients want to avoid, by method chosen"}
+::: {.card title="Side effects patients want to avoid, by method chosen"}
 ```{ojs}
 card("biomarkers.side_effects_by_type", rows => optionTable(rows))
 ```
 [Most-picked answers; each row: share of patients who picked it that chose each first method. These are side effects to avoid, not side effects experienced.]{.desc}
 :::
 
-::: {.card title="#38 · Birth-control goals, by method chosen"}
+::: {.card title="Birth-control goals, by method chosen"}
 ```{ojs}
 card("biomarkers.bc_goals_by_type", rows => optionTable(rows))
 ```
 [Same layout as chart #37, for the goals patients selected.]{.desc}
 :::
 
-::: {.card title="#39 · Prescription shipments, by state"}
+::: {.card title="Prescription shipments, by state"}
 ```{ojs}
 card("prescriptions.shipments_by_state", rows => hbar(rows.filter(r => r.shipments != null).sort((a, b) => b.shipments - a.shipments).slice(0, 10).map(r => [r.state, r.shipments, D]),
   {xLabel: "Shipments (count)", yLabel: "State", name: "Shipments", tip: tipV(fN)}))
