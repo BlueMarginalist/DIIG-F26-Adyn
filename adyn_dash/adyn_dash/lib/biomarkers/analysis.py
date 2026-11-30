@@ -1,4 +1,5 @@
 """Summaries and tests. Every function takes DataFrames and returns a DataFrame."""
+import numpy as np
 import pandas as pd
 from scipy import stats
 from ...metrics import METHOD_MIN_N, VALID_SAMPLE_STATUS, DNA_SAMPLE_KIND, BLOOD_SAMPLE_KIND
@@ -248,3 +249,57 @@ def picked_any(answers, field, pattern):
     Missing answers stay missing, so they drop out of the denominator."""
     s = answers[field]
     return s.str.contains(pattern, case=False, regex=True).where(s.notna())
+
+
+# ---- Hormones tab: Q34 baseline vs age-specific ranges, Q41 strata, Q33 range status and switching ----------
+
+def baseline_by_age(age_bc, strata=None, min_n=3):
+    """Q34 / Q41. Median and quartiles per hormone x age band x on/off birth control, with the age-specific
+    reference range for each band. `strata` (indexed by customer) adds BMI-group and ancestry splits.
+    Groups under `min_n` patients are dropped."""
+    from .clean import (AGE_BAND_MIDPOINTS, OFF_BC, OFF_BC_LABEL, ON_BC, bmi_groups, reference_range)
+    d = age_bc.dropna(subset=["age_band"]).copy()
+    d["bc"] = np.where(d["bc_status"].astype(str) == OFF_BC, OFF_BC_LABEL, ON_BC)
+    d["age_band"] = d["age_band"].astype(str)
+    splits = [("All patients", pd.Series("All patients", index=d.index))]
+    if strata is not None and len(strata):
+        s = strata.reindex(d["customer_id"]).set_axis(d.index)
+        if "bmi" in s:
+            splits.append(("BMI", bmi_groups(s["bmi"]).astype(str).where(s["bmi"].notna())))
+        if "ancestry" in s:
+            splits.append(("Ancestry", s["ancestry"].astype("string").str.strip()))
+    parts = []
+    for split, group in splits:
+        g = d.assign(split=split, group=group).dropna(subset=["group"])
+        if g.empty:
+            continue
+        agg = g.groupby(["hormone", "split", "group", "age_band", "bc"], observed=True).agg(
+            patients=("customer_id", "nunique"), median=("value", "median"),
+            q1=("value", lambda v: v.quantile(0.25)), q3=("value", lambda v: v.quantile(0.75))).reset_index()
+        parts.append(agg)
+    if not parts:
+        return pd.DataFrame(columns=["hormone", "split", "group", "age_band", "bc", "patients", "median", "q1",
+                                     "q3", "ref_low", "ref_high"])
+    out = pd.concat(parts, ignore_index=True)
+    out = out[out["patients"] >= min_n].reset_index(drop=True)
+    refs = [reference_range(h, AGE_BAND_MIDPOINTS.get(b, np.nan)) for h, b in zip(out["hormone"], out["age_band"])]
+    out["ref_low"] = [r[0] for r in refs]
+    out["ref_high"] = [r[1] for r in refs]
+    return out
+
+
+def switching_by_range(hormones, rx_patients):
+    """Q33. Per hormone: share of patients with a prescription who switched (2+ different prescriptions),
+    for patients with any result outside the lab reference range vs all results inside it."""
+    h = hormones.dropna(subset=["ref_low", "ref_high"])
+    flag = (h["below_range"] | h["above_range"]).groupby([h["customer_id"], h["hormone"]]).any()
+    flag = flag.rename("out_of_range").reset_index()
+    d = flag.merge(rx_patients[["switched"]], left_on="customer_id", right_index=True, how="inner")
+    rows = []
+    for hormone, g in d.groupby("hormone"):
+        status = g["out_of_range"].map({True: "Out of range", False: "In range"})
+        t = share_table(g["switched"], status.values, ("In range", "Out of range")).assign(hormone=hormone)
+        rows.append(t)
+    if not rows:
+        return pd.DataFrame(columns=["group", "customers", "n_yes", "share", "lo", "hi", "hormone"])
+    return pd.concat(rows, ignore_index=True)

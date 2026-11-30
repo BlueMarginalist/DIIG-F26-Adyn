@@ -151,3 +151,37 @@ def hormone_age_bc(hormones, rx_orders, dob, window_days=120):
     out["bc_status"] = pd.Categorical(out["bc_status"], categories=BC_STATUSES, ordered=True)
     out["age_band"] = age_bands(out["age"])
     return out
+
+
+# ---- Age-specific reference ranges (Hormone ranges tab of the question-prioritization sheet) -------------
+# (age_low, age_high, reference_low, reference_high), ages inclusive. The sheet's AMH "2021-07-17" is Excel
+# mangling "17-21". E2, FSH and LH have bc_affected = TRUE: birth control changes them, so no range is shown.
+AGE_REFERENCE_RANGES = {
+    "AMH": [(17, 21, 1.05, 12.86), (18, 25, 1.02, 14.63), (25, 30, 0.69, 13.39), (31, 35, 0.36, 10.07),
+            (36, 40, 0.18, 5.68), (41, 45, 0.01, 2.99)],
+    "SHBG": [(0, 46, 18.2, 135.5), (47, 150, 16.8, 125.2)],
+    "DHEA-S": [(18, 21, 51.0, 321.0), (21, 30, 18.0, 391.0), (31, 40, 23.0, 266.0), (41, 50, 19.0, 231.0),
+               (51, 60, 8.0, 188.0), (61, 70, 12.0, 133.0), (71, 150, 7.0, 177.0)],
+}
+BC_AFFECTED = ("E2", "FSH", "LH")
+HORMONE_UNITS = {"AMH": "ng/mL", "SHBG": "nmol/L", "DHEA-S": "ug/dL", "E2": "pg/mL", "FSH": "mIU/mL",
+                 "LH": "mIU/mL"}
+# Age used to pick each dashboard age band's reference range (the band's middle; 42 for 40+)
+AGE_BAND_MIDPOINTS = {"18-24": 21, "25-29": 27, "30-34": 32, "35-39": 37, "40+": 42}
+ON_BC, OFF_BC_LABEL = "on hormonal birth control", "off birth control"
+BMI_BINS = [0, 18.5, 25, 30, 200]
+BMI_LABELS = ["under 18.5", "18.5 to 24.9", "25 to 29.9", "30 or more"]
+
+
+def reference_range(hormone, age):
+    """(low, high) lab reference range for a hormone at an age, or (nan, nan). Where two of the sheet's
+    age ranges overlap at their edge, the later (older) range is used."""
+    hit = (np.nan, np.nan)
+    for lo_age, hi_age, lo, hi in AGE_REFERENCE_RANGES.get(hormone, []):
+        if lo_age <= age <= hi_age:
+            hit = (lo, hi)
+    return hit
+
+
+def bmi_groups(bmi):
+    return pd.cut(bmi, bins=BMI_BINS, labels=BMI_LABELS, right=False)

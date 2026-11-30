@@ -49,6 +49,7 @@ class Biomarkers(AnalysisModule):
         Source("biomarkers", "medbio_submissions", ("customer_id", "completion", "created_date")),
         Source("biomarkers", "reports", ("report_id", "dna_sample_id", "hormone_sample_id", "has_answers")),
         Source("biomarkers", "customer_dob", ("customer_id", "date_of_birth")),
+        Source("biomarkers", "medical_history", ("customer_id", "bmi", "ancestry")),
     )
     assumptions = (
         "Product names and method types are inferred from SKU codes; confirm with the team.",
@@ -182,6 +183,25 @@ class Biomarkers(AnalysisModule):
                 "of patients (25th to 75th percentile). Groups under 3 patients hidden.")
     def hormone_by_age_bc(self):
         return self.age_bc_table
+
+    @chart("Hormone level by age vs the age-specific reference range", "range", x="age_band", y="q1", y2="q3",
+           color="bc", filters=("hormone", "split", "group"), x_order=tuple(clean.AGE_LABELS),
+           note="Q34 / Q41. Median with the middle half of patients, on vs off hormonal birth control (latest Adyn "
+                "prescription within 120 days before the test). The band is the lab reference range for the "
+                "middle age of each band, from the Hormone ranges tab; E2, FSH and LH have no band because birth "
+                "control affects them. BMI and ancestry come from the medical history form; their field names "
+                "are placeholders until confirmed. Groups under 3 patients hidden.")
+    def hormone_baseline_ranges(self):
+        strata = self.data("medical_history").drop_duplicates("customer_id").set_index("customer_id")
+        return analysis.baseline_by_age(self.hormones_age_bc, strata, self.cfg.min_group_patients)
+
+    @chart("Switched prescriptions, by hormone range status", "range", x="hormone", y="lo", y2="hi",
+           color="group",
+           note="Q33. Share of patients with a prescription who had two or more different prescriptions, for "
+                "patients with any result outside the lab reference range vs all results inside it. Uses each "
+                "result's own lab range.")
+    def switching_by_hormone_range(self):
+        return analysis.switching_by_range(self.hormones, self.rx_patients)
 
     @chart("Patients per age band, on and off birth control", "bar", x="age_band", y="patients",
            color="bc_status", x_order=tuple(clean.AGE_LABELS), internal=True,
@@ -350,7 +370,11 @@ class Biomarkers(AnalysisModule):
         dob = pd.DataFrame({"customer_id": ids,
                             "date_of_birth": [pd.Timestamp("1980-01-01") + pd.Timedelta(days=int(d))
                                               for d in rng.integers(0, 365 * 25, n)]})
+        medical = pd.DataFrame({"customer_id": ids, "bmi": rng.normal(26, 5, n).round(1).clip(16, 45),
+                                "ancestry": rng.choice(["European", "East Asian", "South Asian", "African",
+                                                        "Hispanic or Latina", "Mixed"], n,
+                                                       p=[.45, .15, .1, .12, .12, .06])})
         return {"hormones_raw": pd.DataFrame(h_rows), "rx_orders": pd.DataFrame(rx), "genetics": genetics,
                 "medbio_answers": answers, "samples": pd.DataFrame(sample_rows),
-                "medbio_submissions": submissions, "customer_dob": dob,
+                "medbio_submissions": submissions, "customer_dob": dob, "medical_history": medical,
                 "reports": pd.DataFrame(reports)[["report_id", "dna_sample_id", "hormone_sample_id", "has_answers"]]}
