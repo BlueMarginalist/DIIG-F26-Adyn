@@ -41,7 +41,7 @@ PERSON_COLUMNS = {
     "delivered_kits", "both_valid", "n", "paid", "shipped", "n_yes", "n_customers", "n_unknown",
     # event counts that can still point to a person when tiny
     "visits", "pairs", "reports", "async_visits", "orders", "n_orders", "n_records", "shipments", "records",
-    "samples", "with_sample", "valid", "n_values", "n_analyzed",
+    "samples", "with_sample", "valid", "n_values", "n_analyzed", "genotyped",
 }
 # Columns that describe the row, never hidden
 KEEP_COLUMNS = {"bin_start", "bin_end", "window_days", "cutoff_exclusive", "small_n", "small_group",
@@ -64,7 +64,10 @@ CHARTS = [
     "virtual_care.visit_spans", "virtual_care.overall_visit_span", "virtual_care.satisfaction",
     "virtual_care.monthly_visits",
     # Hormones and DNA
-    "biomarkers.hormones_out_of_range", "biomarkers.clot_carriers_by_type",
+    "biomarkers.hormones_out_of_range",
+    "biomarkers.dna_depression_distribution", "biomarkers.dna_mood_concern_by_risk",
+    "biomarkers.dna_switching_by_genetics", "biomarkers.dna_carrier_prevalence",
+    "biomarkers.dna_carriers_family_clots", "biomarkers.clot_carriers_by_type",
     # Rx
     "biomarkers.switching", "biomarkers.products", "prescriptions.repeat_customers",
     "prescriptions.prescriptions_per_patient", "prescriptions.orders_by_month", "biomarkers.side_effects_by_type",

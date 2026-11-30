@@ -600,6 +600,11 @@ BC_STATUSES = ["off birth control", "estrogen + progestin", "progestin only"]
 
 ```{ojs}
 //| echo: false
+RISK_LABELS = new Map([["low", "Low"], ["middle", "Middle"], ["high", "High"]])
+```
+
+```{ojs}
+//| echo: false
 // H1: one hormone by age band and birth control status (median, quartiles, trend line per status)
 hormoneByAge = (rows, h, label) => {
   const rs = rows.filter(r => r.hormone === h);
@@ -1026,12 +1031,71 @@ card("biomarkers.hormones_out_of_range", rows => {
 ## Row
 
 ```{ojs}
-htl.html`<div class="top-block">${intro("DNA")}${insight("Genetic results have no exported result date, so DNA charts show all dates.")}</div>`
+{
+  const prev = R("biomarkers.dna_carrier_prevalence"), either = prev.find(r => r.variant === "Either variant");
+  return htl.html`<div class="top-block">${intro("DNA")}${kpis([
+    [fN(either?.genotyped), "Customers with a genetic result"],
+    [fP(pct(either?.share)), "Carry a Factor V Leiden or Prothrombin risk allele"]])}${insight(
+    "Genetic results have no result date, so every DNA chart covers all dates. Personal depression and clot history are not in the data yet, so the medical-bio answers below are the closest self-report.")}</div>`;
+}
 ```
 
 ## Row
 
-::: {.card title="#31 · Clotting-variant carriers by first prescribed method"}
+::: {.card title="Genetic depression-risk scores"}
+```{ojs}
+card("biomarkers.dna_depression_distribution", rows => vbar(rows.map(r => [r.band, r.customers, D]),
+  {xLabel: "Depression-risk score (SD from reference mean)", yLabel: "Customers (count)", name: "Customers", tip: v => fN(v)}))
+```
+[Polygenic depression-risk score, in standard deviations from the reference mean. Denominator: customers with a genetic result.]{.desc}
+:::
+
+::: {.card title="Wanting to avoid mood side effects, by depression risk"}
+```{ojs}
+card("biomarkers.dna_mood_concern_by_risk", rows => dotRange(
+  rows.map(r => ({c: RISK_LABELS.get(r.group), mid: pct(r.share), lo: pct(r.lo), hi: pct(r.hi), n: r.customers})),
+  {cats: [...RISK_LABELS.values()], catLabel: "Depression-risk score (thirds)", valLabel: "% who want to avoid mood side effects",
+   unit: "%", midName: "Share", rangeName: "95% CI"}))
+```
+[Share who listed a mood-related side effect to avoid in the medical bio. Denominator: customers with a genetic result who answered. Bars show the 95% confidence interval.]{.desc}
+:::
+
+::: {.card title="Prescription switching, by genetic risk"}
+```{ojs}
+card("biomarkers.dna_switching_by_genetics", rows => {
+  const label = r => r.factor === "Depression risk" ? `Depression risk: ${r.group}` : `Clotting: ${r.group.toLowerCase()}`;
+  const cats = ["Depression risk: low", "Depression risk: middle", "Depression risk: high", "Clotting: non-carrier", "Clotting: carrier"];
+  return dotRange(rows.map(r => ({c: label(r), mid: pct(r.share), lo: pct(r.lo), hi: pct(r.hi), n: r.customers})),
+    {cats, horizontal: true, catLabel: "Group", valLabel: "% who switched prescriptions", unit: "%", midName: "Share", rangeName: "95% CI"});
+})
+```
+[Share of patients with two or more different prescriptions. Denominator: patients with a genetic result and at least one prescription.]{.desc}
+:::
+
+## Row
+
+::: {.card title="Clotting-variant carriers"}
+```{ojs}
+card("biomarkers.dna_carrier_prevalence", rows => {
+  const vs = ["Factor V Leiden", "Prothrombin (F2)"], al = ["1 risk allele", "2 risk alleles"];
+  return grouped(vs, al.map(a => [a, vs.map(v => r1(pct(rows.find(r => r.variant === v && r.alleles === a)?.share)))]),
+    {stacked: true, xLabel: "Variant", yLabel: "% of genotyped customers", unit: "%"});
+})
+```
+[Share of genotyped customers with one or two risk alleles for each variant. Denominator: customers with a genetic result.]{.desc}
+:::
+
+::: {.card title="Family history of clots, by carrier status"}
+```{ojs}
+card("biomarkers.dna_carriers_family_clots", rows => dotRange(
+  rows.map(r => ({c: r.group, mid: pct(r.share), lo: pct(r.lo), hi: pct(r.hi), n: r.customers})),
+  {cats: ["Non-carrier", "Carrier"], catLabel: "F5 Leiden or F2 carrier status", valLabel: "% with a family history of clots",
+   unit: "%", midName: "Share", rangeName: "95% CI"}))
+```
+[Share reporting a family history of blood clots in the medical bio. Denominator: customers with a genetic result who answered. Bars show the 95% confidence interval.]{.desc}
+:::
+
+::: {.card title="Clotting-variant carriers by first prescribed method"}
 ```{ojs}
 card("biomarkers.clot_carriers_by_type", rows => {
   const ms = METHODS.filter(m => rows.some(r => r.first_type === m));
@@ -1042,14 +1106,6 @@ card("biomarkers.clot_carriers_by_type", rows => {
 })
 ```
 [Denominator: patients with hormone and genetic results and a prescription, by first method. Carrier = at least one risk allele for Factor V Leiden or Prothrombin.]{.desc}
-:::
-
-::: {.card title="DNA analyses waiting for data"}
-```{ojs}
-htl.html`<div class="pending"><p>These requested DNA charts are not shown because the code or data for them does not exist yet (see <code>dashboard_gaps.md</code>):</p>
-<ul><li><b>Depression risk score vs self-reported depression</b> (Q42) needs the depression history field in <code>medicalhistory</code>.</li>
-<li><b>F5 / F2 carriers vs self-reported clots</b> (Q43), by ancestry, needs clot history and ancestry from <code>medicalhistory</code>.</li></ul></div>`
-```
 :::
 
 # Rx
