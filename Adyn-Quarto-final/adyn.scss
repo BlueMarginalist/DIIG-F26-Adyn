@@ -210,3 +210,7 @@ body.bslib-has-full-screen #quarto-dashboard-header{visibility:hidden}
 .pending ul { margin: 8px 0 0; padding-left: 18px; }
 .pending li { margin-bottom: 6px; }
 .pending code { background: #07211a; color: #F6E8C6; padding: 1px 5px; border-radius: 4px; }
+
+/* Explanations (date-filter sentence and chart description) show only in the expanded card */
+.dashboard-page .card:not([data-full-screen="true"]) .period-text,
+.dashboard-page .card:not([data-full-screen="true"]) > .card-body:has(> .desc) { display: none !important; }
